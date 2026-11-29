@@ -56,6 +56,8 @@ import {MAIL_BUBBLE_KEY, createBubbleOpener, createMailBubble, createStartBubble
 import {isQuietShopDownload, startShopBackground, takeQuietShopDownload} from "@/modules/shop/background.js";
 // @ts-ignore plain JS
 import {startYoutubeHold} from "@/modules/youtube/background.js";
+// @ts-ignore plain JS: hides "install the security program" prompts on bank/card pages
+import {startSecurityNagBlock} from "@/modules/security-nag/background.js";
 // @ts-ignore plain JS
 import {startDownloadSpinner} from "@/modules/downloads/toolbar-spinner.js";
 // @ts-ignore plain JS (browser code): download complete notice + sound, catches missed complete events
@@ -110,6 +112,7 @@ export default defineBackground(() => {
     startNaverMail();
     startUsageBackground();
     startImageToolbarBackground();
+    startSecurityNagBlock();
     startShopBackground();
     startYoutubeHold();
     startDownloadSpinner();
