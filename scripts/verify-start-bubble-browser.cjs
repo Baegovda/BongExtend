@@ -5,7 +5,7 @@ const {chromium}=require('playwright');const path=require('node:path'),http=requ
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{
  const ext=path.resolve('.output/chrome-mv3');
- const server=http.createServer((q,r)=>{r.writeHead(200,{'content-type':'application/octet-stream','content-length':'3145728','content-disposition':'attachment; filename="test-file.zip"'});r.end(Buffer.alloc(3145728));}).listen(0,'127.0.0.1');
+ const server=http.createServer((q,r)=>{r.writeHead(200,{'content-type':'application/octet-stream','content-length':'3145728','content-disposition':'attachment; filename="test-file.zip"'});/* 진행률이 보이게 6초 동안 나눠 보내요. */let sent=0;const step=()=>{if(sent>=3145728)return r.end();r.write(Buffer.alloc(131072));sent+=131072;setTimeout(step,250);};step();}).listen(0,'127.0.0.1');
  const browser=await chromium.launch({channel:'chrome',headless:!process.env.HEADFUL,ignoreDefaultArgs:['--disable-extensions'],args:['--enable-unsafe-extension-debugging','--window-position=0,0','--window-size=900,600']});
  try{
   const cdp=await browser.newBrowserCDPSession();
@@ -24,11 +24,13 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
   await wait(3500);
   const info=await run(`(async()=>({popups:(await chrome.runtime.getContexts({contextTypes:['POPUP']})).map(c=>c.documentUrl),stored:(await chrome.storage.session.get('core.download:startBubble'))['core.download:startBubble'],popup:await chrome.action.getPopup({}),focused:(await chrome.windows.getLastFocused({windowTypes:['normal']})).focused}))()`);
   console.log(JSON.stringify(info));if(!info.stored)console.log(JSON.stringify(await run(`chrome.downloads.search({}).then(a=>a.map(d=>({id:d.id,f:d.filename,s:d.state,e:d.error,t:d.totalBytes})))`)));
-  assert.equal(info.stored?.text,'test-file.zip(3.0 MB) 다운로드가 시작!');
+  assert.equal(info.stored?.text,'test-file.zip(3.0 MB) 다운로드가 시작!');assert.ok(Array.isArray(info.stored?.ids)&&info.stored.ids.length===1,'bubble gets the download id for progress');
   assert.match(info.popup,/popup\.html$/,'normal popup is restored');
   if(info.popups.length){assert.ok(info.popups[0].includes('bubble.html'),'bubble opened under the icon');
-   if(process.env.SHOT){const t=await targetOf(t=>t.url.includes('bubble.html'));const s2=(await cdp.send('Target.attachToTarget',{targetId:t.targetId,flatten:false})).sessionId;const mid=++seq;const done=new Promise(r=>pending.set(mid,r));await cdp.send('Target.sendMessageToTarget',{sessionId:s2,message:JSON.stringify({id:mid,method:'Page.captureScreenshot',params:{}})});const m=await done;require('node:fs').writeFileSync(process.env.SHOT,Buffer.from(m.result.data,'base64'));}await wait(4500);
-   const after=await run(`chrome.runtime.getContexts({contextTypes:['POPUP']}).then(c=>c.length)`);console.log('after 4.5s popups',after);assert.equal(after,0,'bubble closes by itself');}
+   if(process.env.SHOT){const t=await targetOf(t=>t.url.includes('bubble.html'));const s2=(await cdp.send('Target.attachToTarget',{targetId:t.targetId,flatten:false})).sessionId;const mid=++seq;const done=new Promise(r=>pending.set(mid,r));await cdp.send('Target.sendMessageToTarget',{sessionId:s2,message:JSON.stringify({id:mid,method:'Page.captureScreenshot',params:{}})});const m=await done;require('node:fs').writeFileSync(process.env.SHOT,Buffer.from(m.result.data,'base64'));}{const t=await targetOf(t=>t.url.includes('bubble.html'));const s4=(await cdp.send('Target.attachToTarget',{targetId:t.targetId,flatten:false})).sessionId;const mid=++seq;const done=new Promise(r=>pending.set(mid,r));await cdp.send('Target.sendMessageToTarget',{sessionId:s4,message:JSON.stringify({id:mid,method:'Runtime.evaluate',params:{expression:"JSON.stringify({label:document.getElementById('label').textContent,name:document.getElementById('text').textContent,percent:document.getElementById('percent').textContent,detail:document.getElementById('detail').textContent,hidden:document.getElementById('progress').hidden,width:document.body.getBoundingClientRect().width})",returnByValue:true}})});const m=await done;const ui=JSON.parse(m.result.result.value);console.log('bubble ui',JSON.stringify(ui));
+    assert.equal(ui.hidden,false,'progress shows');assert.equal(ui.name,'test-file.zip');assert.match(ui.percent,/^\d+%$/);assert.ok(ui.width>=380,'bubble is big');}
+   await wait(7500);
+   const after=await run(`chrome.runtime.getContexts({contextTypes:['POPUP']}).then(c=>c.length)`);console.log('after finish popups',after);assert.equal(after,0,'bubble closes by itself');}
   else console.log('no popup opened (window not focused in this run)');
   // 새 메일 말풍선: 누르면 메일 탭이 열려요.
   await run(`globalThis.BongExtendNewMails([{id:'t1',from:'홍길동',subject:'시험 메일'}]);1`);

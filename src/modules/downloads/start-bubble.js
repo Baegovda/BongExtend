@@ -55,9 +55,11 @@ export function createBubbleOpener({api = chrome, defaultPopup = "popup.html", n
         } catch { return "failed"; }
         finally { await api.action.setPopup({popup: defaultPopup}).catch(() => {}); }
     };
-    return async ({kind = "download", text} = {}) => {
+    return async ({kind = "download", text, ids} = {}) => {
         if (!text) return "skip";
         const bubble = {kind: BUBBLE_TABS[kind] ? kind : "download", text: String(text).slice(0, 300), at: now()};
+        // 다운로드 말풍선은 받는 중인 다운로드 번호를 같이 넘겨서, 말풍선이 진행률을 직접 그려요.
+        if (Array.isArray(ids) && ids.length) bubble.ids = ids.filter(Number.isInteger).slice(-20);
         await api.storage.session.set({[BUBBLE_KEY]: bubble}).catch(() => {});
         // 열기는 한 번에 하나씩 해요(창 화면 바꾸기가 겹치지 않게).
         const result = opening.then(() => open(bubble));
@@ -94,9 +96,9 @@ export function createStartBubble({api = chrome, readSettings, isQuiet = () => f
         const at = now();
         if (at - lastAt > BUBBLE_GROUP_MS) entries = [];
         lastAt = at;
-        entries = [...entries, {name, size: bubbleSize(item.totalBytes)}].slice(-20);
+        entries = [...entries, {id: item.id, name, size: bubbleSize(item.totalBytes)}].slice(-20);
         if (settings.startSound) void Promise.resolve(playSound({name: settings.startSound, volume: 0.6})).catch(() => {});
-        return bubbleOut({kind: "download", text: bubbleText(entries)});
+        return bubbleOut({kind: "download", text: bubbleText(entries), ids: entries.map((entry) => entry.id)});
     };
 
     const recent = (item) => {

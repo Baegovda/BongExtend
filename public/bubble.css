@@ -1,14 +1,40 @@
-/* 아이콘 아래 말풍선. 크롬이 확장 창을 아이콘 바로 아래에 붙여 열어 줘요. */
+/* 아이콘 아래 말풍선. 크롬이 확장 창을 아이콘 바로 아래에 붙여 열어 줘요. 잘 보이게 크게 그려요. */
 :root { color-scheme: dark light; }
-html, body { margin: 0; padding: 0; background: #1f2128; }
-body { width: max-content; min-width: 180px; max-width: 340px; font: 13px/1.45 "Pretendard", "Malgun Gothic", system-ui, sans-serif; }
-#bubble { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 9px; width: 100%; padding: 11px 14px; color: #f1f3f8; cursor: pointer; }
-#bubble:hover { background: #2a2d36; }
+html, body { margin: 0; padding: 0; background: #161a24; }
+body { width: 400px; font: 14px/1.45 "Pretendard", "Malgun Gothic", system-ui, sans-serif; }
+#bubble { all: unset; box-sizing: border-box; display: flex; align-items: flex-start; gap: 14px; width: 100%; padding: 16px 18px; color: #f1f3f8; cursor: pointer; border-left: 4px solid #4c8afe; }
+#bubble:hover { background: #1e2330; }
 #bubble:focus-visible { outline: 2px solid #6aa7ff; outline-offset: -2px; }
-#bubble img { flex: none; }
-#text { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-all; font-weight: 600; }
+#bubble img { flex: none; margin-top: 2px; }
+.body { display: grid; gap: 4px; min-width: 0; flex: 1; }
+.label { font-size: 12.5px; font-weight: 700; color: #8fb4ff; letter-spacing: .01em; }
+.name { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-all; font-size: 16px; font-weight: 700; }
+.progress { display: grid; gap: 6px; margin-top: 6px; }
+.progress[hidden] { display: none; }
+.track { display: block; height: 10px; border-radius: 999px; background: rgba(255,255,255,.12); overflow: hidden; }
+.bar { display: block; height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, #4c8afe, #a98bff); transition: width .4s ease-out; }
+.progress.unknown .bar { width: 35%; animation: slide 1.2s ease-in-out infinite; }
+@keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
+.meta { display: flex; justify-content: space-between; gap: 10px; font-size: 12.5px; color: #b9c0d0; }
+.percent { font-weight: 800; font-size: 14px; color: #f1f3f8; }
+.detail { text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body[data-state="done"] #bubble { border-left-color: #35c37d; }
+body[data-state="done"] .label { color: #5fd99b; }
+body[data-state="done"] .bar { background: #35c37d; }
+body[data-state="failed"] #bubble { border-left-color: #f06a6a; }
+body[data-state="failed"] .label { color: #ff8e8e; }
+body[data-kind="mail"] .label { color: #ffc46b; }
+body[data-kind="mail"] #bubble { border-left-color: #ffb547; }
 @media (prefers-color-scheme: light) {
   html, body { background: #ffffff; }
   #bubble { color: #1d2129; }
   #bubble:hover { background: #f1f4f9; }
+  .label { color: #2f63d6; }
+  .track { background: #e3e8f2; }
+  .meta { color: #586074; }
+  .percent { color: #1d2129; }
+  body[data-state="done"] .label { color: #1d8a55; }
+  body[data-state="failed"] .label { color: #c93b3b; }
+  body[data-kind="mail"] .label { color: #b36b00; }
 }
+@media (prefers-reduced-motion: reduce) { .bar { transition: none; } .progress.unknown .bar { animation: none; } }

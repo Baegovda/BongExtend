@@ -7,8 +7,15 @@
 </head>
 <body>
 <button id="bubble" type="button" title="눌러서 열기">
-  <img src="icons/32.png" alt="" width="20" height="20">
-  <span id="text"></span>
+  <img src="icons/48.png" alt="" width="32" height="32">
+  <span class="body">
+    <span id="label" class="label">다운로드 시작</span>
+    <span id="text" class="name"></span>
+    <span id="progress" class="progress" hidden>
+      <span class="track"><span id="bar" class="bar"></span></span>
+      <span class="meta"><span id="percent" class="percent"></span><span id="detail" class="detail"></span></span>
+    </span>
+  </span>
 </button>
 <script src="bubble.js"></script>
 </body>
