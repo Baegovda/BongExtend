@@ -17,12 +17,23 @@ export function setupNaverMail(){
  let reader:ReturnType<typeof createNaverReader>|undefined;
  let moveDocument:Document|undefined,moveListener:EventListener|undefined;
  const ORDER_KEY='core.mailAccountOrder';let accountOrder:string[]=[];
+ // 계정에서 가장 최근에 온 (안 읽은) 메일의 시각. 메일이 없으면 0이에요.
+ const latestMail=(row:HTMLElement)=>{
+  if(row.id==='bongextendNaverAccount')return Number(row.dataset.latestMail)||0;
+  try{
+   const mails=(row as HTMLElement&{_account?:{getMails?:()=>Array<{issued?:Date|string|number}>}})._account?.getMails?.()||[];
+   let latest=0;for(const mail of mails){const at=mail?.issued?new Date(mail.issued).getTime():0;if(at>latest)latest=at;}
+   return latest;
+  }catch{return 0;}
+ };
  const orderAccounts=(doc:Document)=>{
   const inbox=doc.getElementById('inbox');if(!inbox)return;
   const rows=Array.from(inbox.children).filter((el):el is HTMLElement=>el instanceof doc.defaultView!.HTMLElement&&(el.matches('.account')||el.id==='bongextendNaverAccount'));
   const key=(row:HTMLElement)=>row.id==='bongextendNaverAccount'?row.dataset.accountKey||'':`gmail:${String(row.getAttribute('email')||(row as HTMLElement&{_account?:{email?:string}})._account?.email||'').trim().toLowerCase()}`;
   const valid=rows.filter(row=>key(row)&&key(row)!=='gmail:');
-  const sorted=[...valid].sort((a,b)=>{const rank=(row:HTMLElement)=>{const i=accountOrder.indexOf(key(row));return i<0?accountOrder.length+(row.id==='bongextendNaverAccount'?1:0):i;};return rank(a)-rank(b);});
+  // 최근에 메일이 온 계정이 맨 위로 와요. 안 읽은 메일이 없는 계정끼리는 내가 정한 순서(끌기·화살표)를 따라요.
+  const rank=(row:HTMLElement)=>{const i=accountOrder.indexOf(key(row));return i<0?accountOrder.length+(row.id==='bongextendNaverAccount'?1:0):i;};
+  const sorted=[...valid].sort((a,b)=>latestMail(b)-latestMail(a)||rank(a)-rank(b));
   if(valid.some((row,i)=>row!==sorted[i]))for(const row of sorted)inbox.append(row);
   sorted.forEach((row,index)=>{
    const header=row.querySelector('.accountHeader,.be-naver-header');if(!header)return;
@@ -39,16 +50,6 @@ export function setupNaverMail(){
    }
    const buttons=controls.querySelectorAll('button');buttons[0].disabled=index===0;buttons[1].disabled=index===sorted.length-1;
   });
-  // 메일 새로고침: 왼쪽 아래 버튼과 같은 일을 맨 위 계정 줄에서도 바로 할 수 있게 해요.
-  const first=sorted[0]?.querySelector<HTMLElement>('.accountHeader,.be-naver-header');
-  let again=inbox.querySelector<HTMLButtonElement>('.be-mail-refresh');
-  if(!again&&first){
-   again=button(doc,'',()=>{$('mailRefreshNow').click();again?.classList.add('is-spinning');setTimeout(()=>again?.classList.remove('is-spinning'),1200);});
-   again.className='be-mail-refresh';again.title='메일 새로고침';again.setAttribute('aria-label','메일 새로고침');
-   again.innerHTML='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 7a7 7 0 0 1 11.6-1L20 9M4 15l2.3 3A7 7 0 0 0 18 17"/></svg>';
-   again.addEventListener('click',event=>event.stopPropagation());again.addEventListener('keydown',event=>event.stopPropagation());
-  }
-  if(again&&first&&again.parentElement!==first)first.insertBefore(again,first.querySelector('.be-account-order'));
   orderRail(doc);
  };
  // 왼쪽 계정 아이콘 줄도 메일 목록의 계정 순서와 똑같이 늘어놓아요.
@@ -57,6 +58,16 @@ export function setupNaverMail(){
  const orderRail=(doc:Document)=>{
   const rail=doc.getElementById('accountAvatars'),inbox=doc.getElementById('inbox');if(!rail||!inbox)return;
   const keys=Array.from(inbox.children).filter(el=>el.matches('.account')||el.id==='bongextendNaverAccount').map(row=>row.id==='bongextendNaverAccount'?(row as HTMLElement).dataset.accountKey||'':`gmail:${String(row.getAttribute('email')||(row as HTMLElement&{_account?:{email?:string}})._account?.email||'').trim().toLowerCase()}`);
+  // 메일 새로고침은 계정 줄이 아니라 메일 탭 자체(왼쪽 아이콘 줄 맨 위)에 둬요.
+  let again=rail.querySelector<HTMLButtonElement>(':scope > .be-mail-refresh');
+  if(!again){
+   again=button(doc,'',()=>{$('mailRefreshNow').click();again?.classList.add('is-spinning');setTimeout(()=>again?.classList.remove('is-spinning'),1200);});
+   again.className='be-mail-refresh';again.title='메일 새로고침';again.setAttribute('aria-label','메일 새로고침');
+   again.innerHTML='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 7a7 7 0 0 1 11.6-1L20 9M4 15l2.3 3A7 7 0 0 0 18 17"/></svg>';
+   for(const type of ['pointerdown','keydown'])again.addEventListener(type,event=>event.stopPropagation());
+  }
+  if(rail.firstElementChild!==again)rail.prepend(again);
+  for(const old of inbox.querySelectorAll('.be-mail-refresh'))old.remove();
   const avatars=railAvatars(rail);
   const rank=(el:Element)=>{const i=keys.indexOf(avatarKey(el));return i<0?keys.length+avatars.indexOf(el):i;};
   const sorted=[...avatars].sort((a,b)=>rank(a)-rank(b));
@@ -191,6 +202,7 @@ export function setupNaverMail(){
   header.append(actions);
   section.append(header);
   section.dataset.accountKey=`naver:${String(config?.id||'').toLowerCase()}@naver.com`;
+  section.dataset.latestMail=String(connected&&!state!.error?Math.max(0,...(state!.messages||[]).map(m=>Number(m.time)||0)):0);
   orderAccounts(doc);
   const note=doc.createElement('p');note.className='be-naver-note';note.setAttribute('role','status');
   note.textContent=!config?.enabled?'메일 설정에서 네이버 계정을 연결하면 Gmail과 함께 보여요.':!connected?'네이버 메일을 확인하고 있어요…':state!.error||(!state!.messages?.length?'읽지 않은 받은 메일이 없어요.':'');
@@ -223,7 +235,9 @@ export function setupNaverMail(){
    event.preventDefault();accountOrder=next.map(key);orderAccounts(doc!);
    void chrome.storage.local.set({[ORDER_KEY]:accountOrder}).catch(()=>{status.textContent='계정 순서를 저장하지 못했어요. 다시 이동해 주세요.';});
   };doc!.addEventListener('bongextend-mail-account-move',moveListener);
-  observer=new MutationObserver(()=>mount());observer.observe(inbox,{childList:true});
+  // 새 메일이 와서 계정 안 목록이 바뀌어도 순서를 다시 맞춰요(한 화면 그림에 한 번만).
+  let pending=false;
+  observer=new MutationObserver(()=>{if(pending)return;pending=true;requestAnimationFrame(()=>{pending=false;mount();});});observer.observe(inbox,{childList:true,subtree:true});
   // 메일 엔진이 아이콘 줄을 다시 그리면(계정 새로 고침 등) 네이버 아이콘을 다시 넣어요.
   const rail=doc!.getElementById('accountAvatars');if(rail){railObserver=new MutationObserver(()=>syncRail(doc!));railObserver.observe(rail,{childList:true});}
   installRailDrag(doc!);

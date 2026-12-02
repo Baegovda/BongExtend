@@ -61,7 +61,9 @@ import {startYoutubeHold} from "@/modules/youtube/background.js";
 // @ts-ignore plain JS: hides "install the security program" prompts on bank/card pages
 import {startSecurityNagBlock} from "@/modules/security-nag/background.js";
 // @ts-ignore plain JS
-import {startDownloadSpinner} from "@/modules/downloads/toolbar-spinner.js";
+import {startDownloadSpinner, drawPercentFrame, loadIconBitmap} from "@/modules/downloads/toolbar-spinner.js";
+// @ts-ignore plain JS: toolbar ring shows Claude usage when nothing is downloading
+import {usageIdlePicture} from "@/modules/usage/ring.js";
 // @ts-ignore plain JS (browser code): download complete notice + sound, catches missed complete events
 import {createCompleteNotifier} from "@/modules/downloads/complete-notice.js";
 // @ts-ignore 순수 JS
@@ -114,7 +116,15 @@ export default defineBackground(() => {
     startSecurityNagBlock();
     startShopBackground();
     startYoutubeHold();
-    startDownloadSpinner();
+    // 다운로드가 없을 때는 아이콘 둘레 원이 Claude 사용량만큼 차요(받는 중에는 다운로드 진행률이 먼저예요).
+    let usageBitmap: Promise<ImageBitmap> | null = null;
+    const spinner = startDownloadSpinner(chrome, {idle: usageIdlePicture(chrome, async (percent: number, color: string) => {
+        usageBitmap ||= loadIconBitmap(chrome.runtime.getURL("icons/128.png"));
+        return drawPercentFrame(await usageBitmap, percent, color, "#2a3340");
+    })});
+    chrome.storage.onChanged.addListener((changes, area) => {
+        if (area === "local" && (changes["usage.snapshot"] || changes["core.modules"])) spinner?.refreshIdle();
+    });
     startVideoHost();
     startWideFullscreenBridge(chrome, {reinject: (tabId: number) => reinjectChzzkIntoTab(tabId, getModules)});
     // 확장이 깨어날 때마다 연결이 끊긴 치지직 탭이 있으면 스크립트를 다시 넣어요(업데이트 순간에 못 넣은 탭 대비).

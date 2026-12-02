@@ -36,7 +36,7 @@ test("the toolbar icon spins while a file downloads and is restored when it fini
     assert.deepEqual(drawn, [30], "the ring is filled to 30%");
     assert.ok(f.calls.some(([k, v]) => k === "title" && /다운로드 중 1개 · 가장 많이 받은 것 30%/.test(v)));
     state.items = [];
-    await spinner.check();
+    await spinner.check(); await flush();
     assert.equal(spinner.isSpinning(), false);
     assert.deepEqual(f.calls.at(-2), ["icon", "path"]);
     assert.deepEqual(f.calls.at(-1), ["title", "BongExtend"]);
@@ -47,7 +47,8 @@ test("nothing spins when no download is running", async () => {
     const spinner = startDownloadSpinner(f.api, {setTimer: f.setTimer, clearTimer: f.clearTimer, loadFrames: async () => [{}]});
     await flush();
     assert.equal(spinner.isSpinning(), false);
-    assert.equal(f.calls.length, 0);
+    assert.ok(!f.calls.some(([k, v]) => k === "icon" && v === "frame"), "no spinner frame");
+    assert.deepEqual(f.calls.filter(([k]) => k === "icon"), [["icon", "path"]], "plain icon when there is no usage ring");
 });
 
 test("the ring follows the download that is furthest along, out of 100%", () => {

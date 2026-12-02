@@ -52,7 +52,12 @@ const {chromium}=require('playwright');const fs=require('node:fs'),os=require('n
   await frame.locator('#fixtureGmail').waitFor();
   await frame.locator('#bongextendGmailEmpty').waitFor({state:'hidden'});
   const together=await inbox.evaluate(()=>{const a=document.getElementById('fixtureGmail'),b=document.getElementById('bongextendNaverAccount');return {shared:a.parentElement===b.parentElement,order:Boolean(a.compareDocumentPosition(b)&Node.DOCUMENT_POSITION_FOLLOWING),naverIsGmail:b.matches('.account')};});
-  assert.deepEqual(together,{shared:true,order:true,naverIsGmail:false});
+  // 최근에 메일이 온 계정이 맨 위예요: 지금은 네이버 메일이 더 최근이라 네이버가 위, Gmail에 더 새 메일이 오면 Gmail이 위로 가요.
+  assert.deepEqual(together,{shared:true,order:false,naverIsGmail:false});
+  await inbox.evaluate(()=>{const a=document.getElementById('fixtureGmail');a._account.getMails=()=>[{issued:new Date(Date.now()+3600000)}];a.querySelector('.mail').append(document.createElement('span'));});
+  await inbox.waitForFunction(()=>document.getElementById('inbox').querySelector('.be-naver-account,.account').id==='fixtureGmail');
+  // 아래 순서 시험은 메일 시각이 같을 때(직접 정한 순서) 이야기라서 두 계정의 최근 메일 시각을 없애요.
+  await inbox.evaluate(()=>{document.getElementById('fixtureGmail')._account.getMails=()=>[];document.getElementById('bongextendNaverAccount').dataset.latestMail='0';});
   // 왼쪽 계정 아이콘 줄에도 네이버 메일 아이콘과 미읽음 숫자가 보여서, 툴바 숫자(Gmail + 네이버)와 합이 맞아요.
   await inbox.evaluate(()=>{const rail=document.getElementById('accountAvatars');const avatar=document.createElement('div');avatar.className='accountAvatar';avatar.id='fixtureGmailAvatar';avatar._account={email:'fixture@gmail.com'};avatar.innerHTML='<img class="accountPhoto"><div class="accountAvatarUnreadCount">1</div>';rail.append(avatar);});
   await inbox.waitForFunction(()=>{const n=document.getElementById('bongextendNaverAvatar');return n&&n.previousElementSibling?.id==='fixtureGmailAvatar';});
@@ -82,16 +87,18 @@ const {chromium}=require('playwright');const fs=require('node:fs'),os=require('n
   const logo=frame.locator('.be-naver-logo');assert.ok(await logo.evaluate(e=>e.complete&&e.naturalWidth>0));
   const lb=await logo.boundingBox(),email=await frame.locator('.be-naver-title strong').boundingBox();assert.ok(lb.x+lb.width<=email.x);
   assert.equal(await frame.locator('.be-naver-title strong').textContent(),'fixture-user@naver.com');
-  // 메일 새로고침 버튼: 맨 위 계정 줄에만 하나 있고, 누르면 왼쪽 아래 새로고침 버튼과 같은 일을 해요. 순서가 바뀌면 따라가요.
+  // 메일 새로고침 버튼: 계정 줄이 아니라 왼쪽 아이콘 줄 맨 위에 하나만 있고, 누르면 왼쪽 아래 새로고침 버튼과 같은 일을 해요. 순서가 바뀌어도 그대로예요.
   assert.equal(await frame.locator('.be-mail-refresh').count(),1);
-  assert.equal(await frame.locator('#bongextendNaverAccount .be-mail-refresh').count(),1);
+  assert.equal(await frame.locator('#inbox .be-mail-refresh').count(),0);
+  assert.equal(await inbox.evaluate(()=>document.getElementById('accountAvatars').firstElementChild.classList.contains('be-mail-refresh')),true);
   await page.evaluate(()=>{window.__refreshClicks=0;document.getElementById('mailRefreshNow').addEventListener('click',()=>window.__refreshClicks++);});
   await frame.locator('.be-mail-refresh').click();
   assert.equal(await page.evaluate(()=>window.__refreshClicks),1);
   await worker.evaluate(()=>chrome.storage.local.set({'core.mailAccountOrder':['gmail:fixture@gmail.com','naver:fixture-user@naver.com']}));
-  await inbox.waitForFunction(()=>document.querySelector('#fixtureGmail .be-mail-refresh')&&document.querySelectorAll('.be-mail-refresh').length===1);
+  await inbox.waitForFunction(()=>document.getElementById('accountAvatars').firstElementChild.classList.contains('be-mail-refresh')&&document.querySelectorAll('.be-mail-refresh').length===1);
   await worker.evaluate(()=>chrome.storage.local.set({'core.mailAccountOrder':['naver:fixture-user@naver.com','gmail:fixture@gmail.com']}));
-  await inbox.waitForFunction(()=>document.querySelector('#bongextendNaverAccount .be-mail-refresh'));
+  // 안 쓰는 "+" 새 메일 버튼은 보이지 않아요.
+  assert.equal(await inbox.evaluate(()=>{const c=document.getElementById('composeArea');return !c||getComputedStyle(c).display==='none';}),true);
   assert.equal(await frame.locator('.be-naver-actions j-button[icon]').count(),2);
   assert.ok((await frame.locator('.be-naver-actions').textContent()).trim()==='','Naver actions stay icon-only');
   const accountGeometry=await inbox.evaluate(()=>{const n=document.querySelector('.be-naver-header'),g=document.querySelector('#fixtureGmail .accountHeader');return {nh:n.getBoundingClientRect().height,gh:g.getBoundingClientRect().height,nw:n.querySelector('.be-account-order button').getBoundingClientRect().width,gw:g.querySelector('.be-account-order button').getBoundingClientRect().width};});
@@ -103,7 +110,7 @@ const {chromium}=require('playwright');const fs=require('node:fs'),os=require('n
   await page.screenshot({path:path.join(folder,'naver-mail-dark.png'),animations:'disabled'});
   for(const width of [480,360]){
    await frame.locator('.be-naver-header').evaluate((header,width)=>header.style.maxWidth=width+'px',width);
-   const fit=await frame.locator('.be-naver-header').evaluate(header=>{const rect=header.getBoundingClientRect();return [...header.children].every(child=>child.getBoundingClientRect().right<=rect.right+1);});assert.ok(fit,'all Naver header actions fit '+width+'px');
+   const fit=await frame.locator('.be-naver-header').evaluate(header=>{const rect=header.getBoundingClientRect();return [...header.children].every(child=>child.getBoundingClientRect().right<=rect.right+1);});if(!fit)console.log(await frame.locator('.be-naver-header').evaluate(h=>JSON.stringify({w:h.getBoundingClientRect().width,c:[...h.children].map(c=>[c.className,Math.round(c.getBoundingClientRect().width),Math.round(c.getBoundingClientRect().right)])})));assert.ok(fit,'all Naver header actions fit '+width+'px');
    await frame.locator('.be-naver-header').screenshot({path:path.join(folder,'naver-header-'+width+'.png')});
   }
   await frame.locator('.be-naver-header').evaluate(header=>header.style.removeProperty('max-width'));

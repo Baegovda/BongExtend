@@ -485,8 +485,8 @@ html.bongextend-checkerplus-embedded :is(.be-drop-before,.be-drop-after)::after 
 #accountAvatars .be-naver-avatar {position:relative;cursor:pointer;margin-bottom:1px;}
 #accountAvatars .be-naver-avatar:focus-visible {outline:2px solid var(--be-focus, #8FB2FF);outline-offset:2px;border-radius:50%;}
 #accountAvatars .be-naver-avatar .accountPhoto {background:#fff;object-fit:contain;padding:4px;box-sizing:border-box;}
-/* 메일 새로고침(맨 위 계정 줄) */
-.be-mail-refresh {display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;margin-left:4px;flex-shrink:0;color:var(--be-text-2);background:transparent;border:0;border-radius:10px;cursor:pointer;}
+/* 메일 새로고침(메일 탭 왼쪽 아이콘 줄 맨 위) */
+.be-mail-refresh {display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;flex-shrink:0;margin:0 auto 2px;color:var(--be-text-2);background:var(--be-control-bg,var(--be-surface-2));border:1px solid var(--be-control-border,var(--be-border));border-radius:50%;cursor:pointer;box-sizing:border-box;}
 .be-mail-refresh:hover {background:var(--be-surface-3);color:var(--be-text);}
 .be-mail-refresh:focus-visible {outline:2px solid var(--be-accent);outline-offset:1px;}
 .be-mail-refresh.is-spinning svg {animation:be-mail-refresh-spin .8s ease-out;}
@@ -500,3 +500,18 @@ html.bongextend-checkerplus-embedded :is(.be-drop-before,.be-drop-after)::after 
 #accountAvatars :is(.be-avatar-drop-before,.be-avatar-drop-after)::after {content:"";position:absolute;left:-3px;right:-3px;height:3px;border-radius:2px;background:var(--be-accent, #8FB2FF);pointer-events:none;}
 #accountAvatars .be-avatar-drop-before::after {top:-6px;}
 #accountAvatars .be-avatar-drop-after::after {bottom:-6px;}
+
+/* 모든 계정 줄을 같은 두께로: 버튼이 두 줄로 접히지 않고, 긴 주소는 … 으로 줄여요. */
+html.bongextend-checkerplus-embedded :is(.accountHeader,.be-naver-header) { flex-wrap: nowrap !important; height: 54px !important; min-height: 54px !important; max-height: 54px !important; overflow: hidden; }
+html.bongextend-checkerplus-embedded .accountHeader:not(.be-naver-header) > div:not(.accountTitleArea) { display: flex !important; flex-wrap: nowrap !important; align-items: center !important; flex: 0 0 auto !important; gap: 0 !important; }
+html.bongextend-checkerplus-embedded .accountTitleArea { overflow: hidden !important; }
+html.bongextend-checkerplus-embedded .accountTitle { min-width: 0 !important; overflow: hidden !important; text-overflow: ellipsis !important; white-space: nowrap !important; }
+html.bongextend-checkerplus-embedded :is(.be-account-order,.be-account-fold,.be-account-grip) { flex-shrink: 0 !important; }
+/* 안내 줄과 메일 줄도 모두 같은 간격·크기로 맞춰요. */
+html.bongextend-checkerplus-embedded :is(.be-inbox-next,.be-naver-note) { margin: 7px 0 0 !important; padding: 9px 12px !important; border-radius: 12px !important; font: 12px/1.6 var(--be-font) !important; color: var(--be-text-2) !important; }
+html.bongextend-checkerplus-embedded .mail { margin: 7px 0 0 !important; }
+html.bongextend-checkerplus-embedded .be-naver-list button { margin: 0 !important; }
+html.bongextend-checkerplus-embedded :is(.mail,.be-naver-list button) { padding: 10px 12px !important; border-radius: 14px !important; }
+html.bongextend-checkerplus-embedded .mail :is(.subject,.snippet,.sender,.from) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 안 쓰는 오른쪽 아래 떠 있는 "+"(새 메일 작성) 버튼은 숨겨요. 계정 줄의 연필 버튼으로 쓸 수 있어요. */
+html.bongextend-checkerplus-embedded #composeArea { display: none !important; }

@@ -29,7 +29,7 @@ export async function loadIconBitmap(iconUrl) {
     if (!response.ok) throw new Error("Toolbar icon unavailable");
     return createImageBitmap(await response.blob());
 }
-export function drawPercentFrame(bitmap, percent) {
+export function drawPercentFrame(bitmap, percent, color = "#72e5ff", track = "#27435d") {
     const images = {};
     for (const size of [16, 32]) {
         const canvas = new OffscreenCanvas(size, size);
@@ -38,11 +38,11 @@ export function drawPercentFrame(bitmap, percent) {
         ctx.drawImage(bitmap, size * .17, size * .17, size * .66, size * .66);
         ctx.lineWidth = size * .11;
         ctx.lineCap = "round";
-        ctx.strokeStyle = "#27435d";
+        ctx.strokeStyle = track;
         ctx.beginPath(); ctx.arc(center, center, radius, 0, Math.PI * 2); ctx.stroke();
         const amount = Math.min(100, Math.max(0, percent)) / 100;
         if (amount > 0) {
-            ctx.strokeStyle = "#72e5ff";
+            ctx.strokeStyle = color;
             ctx.lineCap = amount >= 1 ? "butt" : "round";
             ctx.beginPath(); ctx.arc(center, center, radius, start, start + Math.PI * 2 * amount); ctx.stroke();
         }
@@ -51,7 +51,8 @@ export function drawPercentFrame(bitmap, percent) {
     return images;
 }
 
-export function startDownloadSpinner(api = chrome, {setTimer = setTimeout, clearTimer = clearTimeout, loadFrames, drawPercent} = {}) {
+// idle: 다운로드가 없을 때 그릴 아이콘을 돌려줘요({imageData, title} 또는 null = 원래 아이콘). Claude 사용량 원에 써요.
+export function startDownloadSpinner(api = chrome, {setTimer = setTimeout, clearTimer = clearTimeout, loadFrames, drawPercent, idle} = {}) {
     if (!api?.downloads?.search || !api?.action?.setIcon) return null;
     const manifest = api.runtime.getManifest();
     const iconPaths = manifest.action?.default_icon || manifest.icons;
@@ -97,8 +98,22 @@ export function startDownloadSpinner(api = chrome, {setTimer = setTimeout, clear
         if (timer != null) { clearTimer(timer); timer = null; }
         if (poll != null) { clearTimer(poll); poll = null; }
         lastTitle = "";
-        void ignore(api.action.setIcon({path: iconPaths}));
-        void ignore(api.action.setTitle({title}));
+        void paintIdle();
+    }
+    // 다운로드가 없을 때의 아이콘: idle 이 그림을 주면 그걸, 아니면 원래 아이콘을 보여 줘요.
+    let idleSeq = 0;
+    async function paintIdle() {
+        const seq = ++idleSeq;
+        let picture = null;
+        try { picture = idle ? await idle() : null; } catch { picture = null; }
+        if (spinning || seq !== idleSeq) return;
+        if (picture?.imageData) {
+            await ignore(api.action.setIcon({imageData: picture.imageData}));
+            await ignore(api.action.setTitle({title: picture.title ? `${title} · ${picture.title}` : title}));
+        } else {
+            await ignore(api.action.setIcon({path: iconPaths}));
+            await ignore(api.action.setTitle({title}));
+        }
     }
     async function check() {
         let summary;
@@ -109,7 +124,7 @@ export function startDownloadSpinner(api = chrome, {setTimer = setTimeout, clear
             ]);
             summary = summarizeDownloads(items, stored?.[VIDEO_STATUS_KEY]);
         } catch { return; }
-        if (!summary.active) { stop(); return; }
+        if (!summary.active) { if (spinning) stop(); else if (!idlePainted) { idlePainted = true; void paintIdle(); } return; }
         top = summary.top;
         const nextTitle = `${title} · 다운로드 중 ${summary.count}개${summary.top == null ? "" : ` · 가장 많이 받은 것 ${summary.top}%`}`;
         if (nextTitle !== lastTitle) { lastTitle = nextTitle; void ignore(api.action.setTitle({title: nextTitle})); }
@@ -118,12 +133,14 @@ export function startDownloadSpinner(api = chrome, {setTimer = setTimeout, clear
         if (poll != null) clearTimer(poll);
         poll = setTimer(() => { poll = null; void check(); }, 1000);
     }
-    let pending = null;
+    let pending = null, idlePainted = false;
     const soon = () => { if (pending != null) clearTimer(pending); pending = setTimer(() => { pending = null; void check(); }, 150); };
     api.downloads.onCreated?.addListener(soon);
     api.downloads.onChanged?.addListener(soon);
     api.downloads.onErased?.addListener(soon);
     api.storage?.onChanged?.addListener((changes, area) => { if (area === "local" && changes[VIDEO_STATUS_KEY]) soon(); });
     void check();
-    return {check, isSpinning: () => spinning};
+    // 사용량이 바뀌면 불러요: 받는 중이 아닐 때만 다시 그려요.
+    const refreshIdle = () => { idlePainted = true; if (!spinning) void paintIdle(); };
+    return {check, refreshIdle, isSpinning: () => spinning};
 }

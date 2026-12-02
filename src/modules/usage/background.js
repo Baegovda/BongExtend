@@ -119,7 +119,24 @@ export async function loadUsage(deps = {}) {
 let inflight = null;
 let lastAt = 0;
 
+const USAGE_ALARM = "bongextend-usage-refresh";
+
+// 팝업을 열지 않아도 아이콘 원이 맞게, 5분마다 사용량을 새로 읽어 저장해요.
+async function refreshStored() {
+    if (!(await isModuleEnabled("usage"))) return null;
+    if (Date.now() - lastAt < MIN_GAP_MS) return null;
+    inflight ||= loadUsage().finally(() => { inflight = null; });
+    const snapshot = await inflight;
+    lastAt = Date.now();
+    await chrome.storage.local.set({[USAGE_SNAPSHOT_KEY]: snapshot});
+    return snapshot;
+}
+
 export function startUsageBackground() {
+    try {
+        chrome.alarms.onAlarm.addListener((alarm) => { if (alarm?.name === USAGE_ALARM) void refreshStored().catch(() => {}); });
+        void chrome.alarms.get(USAGE_ALARM).then((found) => { if (!found) return chrome.alarms.create(USAGE_ALARM, {delayInMinutes: 0.2, periodInMinutes: 5}); }).catch(() => {});
+    } catch { /* 알람을 못 만들면 팝업을 열 때만 새로 읽어요. */ }
     chrome.runtime.onMessage.addListener((message, sender, reply) => {
         if (message?.type !== "usage-get") return undefined;
         // 확장 프로그램 안의 화면에서 온 요청만 받아요.
