@@ -15,6 +15,7 @@
         "windows",
         "unlimitedStorage",
         "clipboardWrite",
+        "cookies",
         "nativeMessaging"
     ],
     "optional_permissions": [
@@ -38,7 +39,8 @@
         "https://mail.google.com/*",
         "https://latest.currency-api.pages.dev/*",
         "https://scanner.tradingview.com/*",
-        "wss://data.tradingview.com/*"
+        "wss://data.tradingview.com/*",
+        "http://127.0.0.1:47653/*"
     ],
     "optional_host_permissions": [
         "https://*/*",
