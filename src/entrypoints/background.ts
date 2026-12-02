@@ -42,6 +42,8 @@ import "@/modules/chzzk/lib/ads.js";
 // @ts-ignore 순수 JS
 // @ts-ignore 순수 JS
 import {startFxBackground} from "@/modules/fx/background.js";
+// @ts-ignore plain JS BongChzzk bridge
+import {startBongChzzkBridge} from "@/modules/bongchzzk-bridge/background.js";
 // @ts-ignore plain JS usage collector
 import {startUsageBackground} from "@/modules/usage/background.js";
 // @ts-ignore plain JS image toolbar worker
@@ -107,6 +109,7 @@ const playDownloadSound = async (sound: {name: string; volume: number}) => {
 export default defineBackground(() => {
     startNaverMail();
     startUsageBackground();
+    startBongChzzkBridge();
     startImageToolbarBackground();
     startSecurityNagBlock();
     startShopBackground();

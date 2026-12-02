@@ -24,7 +24,7 @@
         "zip:firefox": "node scripts/clean-output.mjs && node scripts/fetch-fx-icons.mjs && wxt zip -b firefox",
         "test:dc": "bun test src/core src/modules/settings-io.test.ts src/storage/update-keys.test.ts src/utils/sanitizeHtml.test.ts src/entrypoints/dc/composables/popupTabs.test.ts",
         "test:types": "node scripts/sync-darkreader-proxy.cjs --check && tsc --noEmit -p tsconfig.json",
-        "test:js": "node --test src/modules/chzzk/test/*.test.js src/modules/trans/test/*.test.js src/modules/gmail/test/*.test.js src/modules/fx/test/*.test.js src/modules/rightclick/test/*.test.js src/modules/theme/test/*.test.js src/modules/dark/test/*.test.js src/modules/downloads/test/*.test.js src/modules/usage/test/*.test.js src/modules/image/test/*.test.js src/modules/shop/test/*.test.js src/modules/youtube/test/*.test.js src/modules/security-nag/test/*.test.js src/platform/test/*.test.js",
+        "test:js": "node --test src/modules/chzzk/test/*.test.js src/modules/trans/test/*.test.js src/modules/gmail/test/*.test.js src/modules/fx/test/*.test.js src/modules/rightclick/test/*.test.js src/modules/theme/test/*.test.js src/modules/dark/test/*.test.js src/modules/downloads/test/*.test.js src/modules/usage/test/*.test.js src/modules/bongchzzk-bridge/test/*.test.js src/modules/image/test/*.test.js src/modules/shop/test/*.test.js src/modules/youtube/test/*.test.js src/modules/security-nag/test/*.test.js src/platform/test/*.test.js",
         "verify": "bun scripts/verify-release-zip.ts",
         "test:browser:translation": "node scripts/verify-translation-performance.cjs",
         "test:browser:translation-geometry": "node scripts/verify-translation-geometry.cjs",

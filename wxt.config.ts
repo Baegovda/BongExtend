@@ -83,6 +83,7 @@ export default defineConfig({
             "windows",
             "unlimitedStorage",
             "clipboardWrite",
+            "cookies",
             "nativeMessaging"
         ],
         host_permissions: [
@@ -97,7 +98,8 @@ export default defineConfig({
             "https://mail.google.com/*",
             "https://latest.currency-api.pages.dev/*",
             "https://scanner.tradingview.com/*",
-            "wss://data.tradingview.com/*"
+            "wss://data.tradingview.com/*",
+            "http://127.0.0.1:47653/*"
         ],
         // 항상 번역을 켤 때 그 사이트만 요청한다. host_permissions 에 <all_urls> 를 넣지 않는다.
         optional_host_permissions: [

@@ -57,7 +57,7 @@ const FRAMES: Partial<Record<TabId, string>> = {
     trans: "/trans/popup/popup.html",
     dc: "/dc.html"
 };
-const NAMES: Partial<Record<TabId, string>> = {chzzk: "치지직", trans: "번역", dc: "디시", gmail: "메일", fx: "환율", dark: "다크 모드", download: "다운로더", usage: "사용량", image: "이미지", shop: "쇼핑"};
+const NAMES: Partial<Record<TabId | "bongchzzk", string>> = {chzzk: "치지직", trans: "번역", dc: "디시", gmail: "메일", fx: "환율", dark: "다크 모드", download: "다운로더", usage: "사용량", image: "이미지", shop: "쇼핑", bongchzzk: "BongChzzk"};
 const TAB_KEY = "core.popupTab";
 // 탭 순서. core.* 이라 전체 백업·복원에 포함되고, 디시 초기화(refresher:*)와는 무관.
 const ORDER_KEY = "core.popupTabOrder";
@@ -112,7 +112,7 @@ checkerPlusMailHome.addEventListener("click", () => {
 let current: TabId = "chzzk";
 let pageBeforeSettings: TabId = "chzzk";
 
-type ModuleId = "chzzk" | "trans" | "dc" | "gmail" | "fx" | "dark" | "download" | "usage" | "image" | "shop";
+type ModuleId = "chzzk" | "trans" | "dc" | "gmail" | "fx" | "dark" | "download" | "usage" | "image" | "shop" | "bongchzzk";
 const moduleOptions = [...document.querySelectorAll<HTMLInputElement>("[data-module-toggle]")];
 const paintModuleOptions = async () => {
     const modules = await getModules() as Record<ModuleId, boolean>;
