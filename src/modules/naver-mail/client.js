@@ -67,3 +67,26 @@ export async function fetchNaverMessage(account, messageId, {fetchImpl = fetch, 
     throw error;
   } finally {clearTimeout(timer);signal?.removeEventListener('abort',abort);}
 }
+
+// 네이버는 메일을 열면(/json/read) 읽음이 돼요. "모두 읽음"은 안 읽은 메일을 하나씩 열어 읽음으로 바꿔요(본문은 저장하지 않아요).
+export async function markNaverRead(id, mailSN, fetchImpl = fetch) {
+  if (!naverId(id) || !/^\d{1,30}$/.test(String(mailSN))) return false;
+  try {
+    const response = await fetchImpl(`${MAIL_ORIGIN}/json/read`, {method:'POST',credentials:'include',cache:'no-store',redirect:'error',
+      signal:AbortSignal.timeout(15000), body:new URLSearchParams({u:naverId(id),mailSN:String(mailSN),folderSN:'0'})});
+    if (!response.ok) return false;
+    const data = await response.json().catch(() => null);
+    return !(data?.Result === 'FAIL' || data?.result === 'FAIL' || data?.error);
+  } catch { return false; }
+}
+export async function markAllNaverRead(id, {fetchImpl = fetch, rounds = 5} = {}) {
+  let marked = 0, failed = 0;
+  for (let round = 0; round < rounds; round++) {
+    const inbox = await fetchNaverInbox(id, fetchImpl);
+    if (!inbox.messages.length) break;
+    let progress = 0;
+    for (const message of inbox.messages) { if (await markNaverRead(id, message.id, fetchImpl)) { marked++; progress++; } else failed++; }
+    if (!progress) break;
+  }
+  return {marked, failed};
+}

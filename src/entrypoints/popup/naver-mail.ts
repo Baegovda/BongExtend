@@ -195,6 +195,19 @@ export function setupNaverMail(){
   const email=doc.createElement('strong');email.textContent=config?.enabled?`${config.id}@naver.com`:'네이버 메일';title.append(email);header.append(title);
   const actions=doc.createElement('div');actions.className='be-naver-actions';
   const action=(icon:string,label:string,click:()=>void)=>{const el=doc.createElement('j-button');el.setAttribute('icon',icon);el.title=label;el.setAttribute('aria-label',label);el.addEventListener('click',click);actions.append(el);};
+  if(config?.enabled&&connected&&!state!.error&&state!.unread>0){
+   // Gmail 계정 줄처럼 "모두 읽음" 버튼이에요.
+   action('drafts',`이 계정의 모든 메일을 읽음으로 표시 · ${config.id}@naver.com`,()=>{
+    const el=actions.querySelector<HTMLElement>('j-button[icon="drafts"]');if(el?.hasAttribute('disabled'))return;el?.setAttribute('disabled','');
+    const note=section?.querySelector<HTMLElement>('.be-naver-note');if(note){note.textContent='네이버 메일을 읽음으로 바꾸고 있어요…';note.hidden=false;}
+    const port=chrome.runtime.connect({name:'bongextend-naver-mail'});
+    const timer=setTimeout(()=>port.disconnect(),120000);
+    port.onMessage.addListener((reply:{marked?:number;failed?:number;error?:string})=>{clearTimeout(timer);port.disconnect();signature='';
+     void render().then(()=>{if(reply?.error||(reply?.failed&&!reply?.marked)){status.textContent=reply.error||'네이버 메일을 읽음으로 바꾸지 못했어요. 로그인 상태를 확인해 주세요.';const n=section?.querySelector<HTMLElement>('.be-naver-note');if(n){n.textContent=status.textContent;n.hidden=false;}}});});
+    port.onDisconnect.addListener(()=>{clearTimeout(timer);el?.removeAttribute('disabled');});
+    port.postMessage({markAllRead:true});
+   });
+  }
   if(config?.enabled){const count=doc.createElement('span');count.className='unreadCount be-naver-unread';count.textContent=String(connected?state!.unread:0);count.setAttribute('aria-label',`미읽음 ${count.textContent}통`);title.append(count);
    action('open-in-browser',`네이버에서 전체 메일 열기 · ${config.id}@naver.com`,()=>{void chrome.tabs.create({url:mailUrl('')});});
    action('create',`새 메일 작성 · ${config.id}@naver.com`,()=>{void chrome.tabs.create({url:'https://mail.naver.com/v2/new'});});

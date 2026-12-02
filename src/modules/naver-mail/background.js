@@ -1,4 +1,4 @@
-import {CONFIG_KEY,STATE_KEY,UNREAD_KEY,naverId,fetchNaverInbox,mailUrl} from './client.js';
+import {CONFIG_KEY,STATE_KEY,UNREAD_KEY,naverId,fetchNaverInbox,mailUrl,markAllNaverRead} from './client.js';
 import {paintToolbarBadge} from '../toolbar-badge.js';
 const ALARM='naver-mail-check';
 export function startNaverMail() {
@@ -39,7 +39,20 @@ export function startNaverMail() {
  };
  chrome.runtime.onConnect.addListener(port=>{
   if(port.name!=='bongextend-naver-mail' || port.sender?.id!==chrome.runtime.id || !port.sender?.url?.startsWith(chrome.runtime.getURL('/')))return;
-  port.onMessage.addListener(()=>{void check().then(()=>{try{port.postMessage({ok:true});}catch{}});});
+  port.onMessage.addListener(message=>{
+   if(message?.markAllRead){
+    // 모두 읽음: 안 읽은 메일을 읽음으로 바꾼 뒤 바로 다시 확인해요.
+    void (async()=>{
+     let result={marked:0,failed:0,error:''};
+     try{const config=(await chrome.storage.local.get(CONFIG_KEY))[CONFIG_KEY];if(config?.enabled&&naverId(config.id))result={...await markAllNaverRead(config.id),error:''};}
+     catch(error){result.error=String(error?.message||'네이버 메일 연결을 확인해 주세요.');}
+     await busy;nextAt=0;await check();
+     try{port.postMessage({ok:true,...result});}catch{}
+    })();
+    return;
+   }
+   void check().then(()=>{try{port.postMessage({ok:true});}catch{}});
+  });
  });
  const changed=()=>{generation++;nextAt=0;const pending=busy;void Promise.resolve(pending).then(check);};
  chrome.storage.onChanged.addListener((changes,area)=>{if(area==='local'&&(changes[CONFIG_KEY]||changes['core.modules']))changed();});

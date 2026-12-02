@@ -99,12 +99,24 @@ const {chromium}=require('playwright');const fs=require('node:fs'),os=require('n
   await worker.evaluate(()=>chrome.storage.local.set({'core.mailAccountOrder':['naver:fixture-user@naver.com','gmail:fixture@gmail.com']}));
   // 안 쓰는 "+" 새 메일 버튼은 보이지 않아요.
   assert.equal(await inbox.evaluate(()=>{const c=document.getElementById('composeArea');return !c||getComputedStyle(c).display==='none';}),true);
-  assert.equal(await frame.locator('.be-naver-actions j-button[icon]').count(),2);
+  assert.equal(await frame.locator('.be-naver-actions j-button[icon]').count(),3);
+  assert.equal(await frame.locator('.be-naver-actions j-button[icon="drafts"]').count(),1,'Naver has a mark-all-read button like Gmail');
   assert.ok((await frame.locator('.be-naver-actions').textContent()).trim()==='','Naver actions stay icon-only');
   const accountGeometry=await inbox.evaluate(()=>{const n=document.querySelector('.be-naver-header'),g=document.querySelector('#fixtureGmail .accountHeader');return {nh:n.getBoundingClientRect().height,gh:g.getBoundingClientRect().height,nw:n.querySelector('.be-account-order button').getBoundingClientRect().width,gw:g.querySelector('.be-account-order button').getBoundingClientRect().width};});
   assert.ok(Math.abs(accountGeometry.nh-accountGeometry.gh)<=1,JSON.stringify(accountGeometry));assert.ok(Math.abs(accountGeometry.nw-accountGeometry.gw)<=1,JSON.stringify(accountGeometry));
   assert.deepEqual(await inbox.evaluate(()=>__fixtureCalls.filter(call=>call.command==='accountAction')),[],'order buttons must not trigger native Gmail account actions');
   await page.screenshot({path:path.join(folder,'unified-mail-light.png'),animations:'disabled'});
+  if(!process.argv.includes('--header-only')){
+   // 모두 읽음: 안 읽은 메일을 하나씩 열어(/json/read) 읽음으로 바꾸고, 다시 확인하면 목록이 비어요. 버튼도 사라져요.
+   const saved=await worker.evaluate(()=>{globalThis.__savedFixture=JSON.parse(JSON.stringify(__mailFixture));globalThis.__readMarks=[];const prev=globalThis.fetch;globalThis.__prevFetch=prev;
+    globalThis.fetch=(url,options)=>{if(String(url)==='https://mail.naver.com/json/read'){const sn=Number(new URLSearchParams(String(options?.body)).get('mailSN'));__readMarks.push(sn);__mailFixture.mailData=__mailFixture.mailData.filter(m=>m.mailSN!==sn);__mailFixture.totalCount=__mailFixture.mailData.length;return Promise.resolve(new Response('{}',{headers:{'content-type':'application/json'}}));}return prev(url,options);};return __mailFixture.mailData.length;});
+   await frame.locator('.be-naver-actions j-button[icon="drafts"]').click();
+   await inbox.waitForFunction(()=>!document.querySelector('#naverMailList li')&&!document.querySelector('.be-naver-actions j-button[icon="drafts"]'),null,{timeout:20000});
+   assert.equal((await worker.evaluate(()=>__readMarks)).length,saved);
+   assert.equal(await worker.evaluate(async()=>(await chrome.storage.local.get('core.naverMailUnread'))['core.naverMailUnread']),0);
+   await worker.evaluate(async()=>{globalThis.fetch=__prevFetch;Object.assign(__mailFixture,__savedFixture);const s=await chrome.storage.local.get('core.naverMail');await chrome.storage.local.set({'core.naverMail':{...s['core.naverMail'],testRefresh:2}});});
+   await frame.locator('#naverMailList li').nth(2).waitFor();
+  }
   await page.emulateMedia({colorScheme:'dark'});
   assert.equal(await inbox.evaluate(()=>getComputedStyle(document.documentElement).backgroundColor),'rgb(11, 13, 18)','dark mail canvas keeps an opaque BongHub base (#0B0D12) below its glass');
   await page.screenshot({path:path.join(folder,'naver-mail-dark.png'),animations:'disabled'});
