@@ -1,6 +1,6 @@
 // 파일을 받는 동안 도구막대의 BongExtend 아이콘에 스피너를 돌려요. 다 받으면 원래 아이콘으로 돌아와요.
 // 아이콘 위 안 읽은 메일 숫자(배지)는 건드리지 않아요. 번역 중인 탭의 아이콘(탭별 설정)이 있으면 그 탭에서는 그쪽이 먼저 보여요.
-import {renderProgressFrames} from "../trans/toolbar-progress.js";
+import {renderProgressFrames, drawRingIcon, ICON_TRACK} from "../trans/toolbar-progress.js";
 
 const VIDEO_STATUS_KEY = "core.video:status";
 
@@ -23,29 +23,19 @@ export function summarizeDownloads(items, videoStatus) {
     return {active: count > 0, count, percent, top};
 }
 
-// 진행률 원: 12시 방향에서 시계 방향으로 percent 만큼 차요(스피너와 같은 색·굵기).
+// 진행률 원: 12시 방향에서 시계 방향으로 percent 만큼 차요(4번 시안 아이콘의 링).
 export async function loadIconBitmap(iconUrl) {
     const response = await fetch(iconUrl);
     if (!response.ok) throw new Error("Toolbar icon unavailable");
     return createImageBitmap(await response.blob());
 }
-export function drawPercentFrame(bitmap, percent, color = "#72e5ff", track = "#27435d") {
+export function drawPercentFrame(_bitmap, percent, color = "#72e5ff", track = ICON_TRACK) {
     const images = {};
+    const amount = Math.min(100, Math.max(0, Number(percent) || 0)) / 100;
     for (const size of [16, 32]) {
         const canvas = new OffscreenCanvas(size, size);
         const ctx = canvas.getContext("2d", {willReadFrequently: true});
-        const center = size / 2, radius = size * .43, start = -Math.PI / 2;
-        ctx.drawImage(bitmap, size * .17, size * .17, size * .66, size * .66);
-        ctx.lineWidth = size * .11;
-        ctx.lineCap = "round";
-        ctx.strokeStyle = track;
-        ctx.beginPath(); ctx.arc(center, center, radius, 0, Math.PI * 2); ctx.stroke();
-        const amount = Math.min(100, Math.max(0, percent)) / 100;
-        if (amount > 0) {
-            ctx.strokeStyle = color;
-            ctx.lineCap = amount >= 1 ? "butt" : "round";
-            ctx.beginPath(); ctx.arc(center, center, radius, start, start + Math.PI * 2 * amount); ctx.stroke();
-        }
+        drawRingIcon(ctx, size, {color, track, sweep: Math.PI * 2 * amount});
         images[size] = ctx.getImageData(0, 0, size, size);
     }
     return images;
@@ -60,11 +50,10 @@ export function startDownloadSpinner(api = chrome, {setTimer = setTimeout, clear
     const frames = () => (loadFrames ? loadFrames() : renderProgressFrames(api.runtime.getURL("icons/128.png")));
     let framesPromise = null, timer = null, poll = null, phase = 0, spinning = false, lastTitle = "";
     // 크기를 아는 다운로드가 있으면 가장 많이 받은 것의 진행률(0~100)로 원을 채우고, 모르면 스피너를 돌려요.
-    let top = null, paintedTop = null, bitmapPromise = null;
+    let top = null, paintedTop = null;
     const percentFrame = async (value) => {
         if (drawPercent) return drawPercent(value);
-        bitmapPromise ||= loadIconBitmap(api.runtime.getURL("icons/128.png"));
-        return drawPercentFrame(await bitmapPromise, value);
+        return drawPercentFrame(null, value);
     };
     const ignore = (value) => Promise.resolve(value).catch(() => {});
 

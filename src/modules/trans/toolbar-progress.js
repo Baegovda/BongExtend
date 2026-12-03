@@ -1,30 +1,37 @@
 // Keep the unread-mail badge intact. Only the current tab's icon/title change.
-export async function renderProgressFrames(iconUrl) {
-  const response = await fetch(iconUrl);
-  if (!response.ok) throw new Error('Toolbar icon unavailable');
-  const bitmap = await createImageBitmap(await response.blob());
-  try {
-    return Array.from({ length: 12 }, (_, phase) => {
-      const images = {};
-      for (const size of [16, 32]) {
-        const canvas = new OffscreenCanvas(size, size);
-        const ctx = canvas.getContext('2d', { willReadFrequently: true });
-        const center = size / 2;
-        ctx.drawImage(bitmap, size * .17, size * .17, size * .66, size * .66);
-        ctx.lineWidth = size * .11;
-        ctx.lineCap = 'round';
-        ctx.strokeStyle = '#27435d';
-        ctx.beginPath(); ctx.arc(center, center, size * .43, 0, Math.PI * 2); ctx.stroke();
-        ctx.strokeStyle = '#72e5ff';
-        const start = phase * Math.PI / 6 - Math.PI / 2;
-        ctx.beginPath(); ctx.arc(center, center, size * .43, start, start + Math.PI * 1.25); ctx.stroke();
-        images[size] = ctx.getImageData(0, 0, size, size);
-      }
-      return images;
-    });
-  } finally {
-    bitmap.close();
+// 도구막대 아이콘(4번 시안): 어두운 원 + 굵은 링 + 가운데 파란 점. 칸을 꽉 채워 16px에서도 잘 보여요.
+// from/sweep: 링에서 색칠할 부분(라디안, 12시가 0). sweep 이 2π 면 링 전체를 칠해요.
+export const ICON_BG = '#0f1218', ICON_TRACK = '#2a3340', ICON_DOT = '#8fb2ff';
+export function drawRingIcon(ctx, size, { color = ICON_DOT, track = ICON_TRACK, from = 0, sweep = 0 } = {}) {
+  const u = size / 32, c = size / 2, r = 13.2 * u, start = from - Math.PI / 2;
+  ctx.clearRect(0, 0, size, size);
+  ctx.fillStyle = ICON_BG;
+  ctx.beginPath(); ctx.arc(c, c, 15.5 * u, 0, Math.PI * 2); ctx.fill();
+  ctx.lineWidth = 5 * u;
+  ctx.strokeStyle = track;
+  ctx.beginPath(); ctx.arc(c, c, r, 0, Math.PI * 2); ctx.stroke();
+  if (sweep > 0) {
+    const full = sweep >= Math.PI * 2 - 1e-6;
+    ctx.strokeStyle = color;
+    ctx.lineCap = full ? 'butt' : 'round';
+    ctx.beginPath(); ctx.arc(c, c, r, start, start + Math.min(sweep, Math.PI * 2)); ctx.stroke();
   }
+  ctx.fillStyle = ICON_DOT;
+  ctx.beginPath(); ctx.arc(c, c, 5 * u, 0, Math.PI * 2); ctx.fill();
+}
+
+// 번역·다운로드 중 도는 스피너 12장. 그림은 코드로 그려서 아이콘 파일이 필요 없어요.
+export async function renderProgressFrames() {
+  return Array.from({ length: 12 }, (_, phase) => {
+    const images = {};
+    for (const size of [16, 32]) {
+      const canvas = new OffscreenCanvas(size, size);
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      drawRingIcon(ctx, size, { color: '#72e5ff', from: phase * Math.PI / 6, sweep: Math.PI * 1.25 });
+      images[size] = ctx.getImageData(0, 0, size, size);
+    }
+    return images;
+  });
 }
 
 export function createToolbarProgress({ action, iconPaths, title = 'BongExtend', loadFrames,
