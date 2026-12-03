@@ -6,6 +6,7 @@ import {fileKey, type PendingUpdate, type ZipFile} from "@/core/update/types";
 import {extractAll} from "@/core/update/zip";
 import {computeProgress, createMonotonic, pickTotalBytes, readAllWithProgress, type ProgressStage} from "@/core/update/progress";
 import {INSTALL_STATE_KEY, withInstallLock, type InstallState} from "@/core/update/autoInstall";
+import {isNewerVersion} from "@/core/update/availability";
 
 const $ = (id: string) => document.getElementById(id);
 const statusEl = $("status");
@@ -77,7 +78,7 @@ if (import.meta.env.FIREFOX) {
         await browser.storage.local.set({[INSTALL_STATE_KEY]: {version, phase, message}});
     };
     const needFolder = async (version: string) => {
-        const message = '자동 업데이트를 위해 설치 폴더를 한 번 지정해 주세요. 저장된 권한이 만료된 경우에도 다시 선택해야 해요.';
+        const message = '업데이트하려면 버튼을 한 번 눌러 주세요. 전에 고른 폴더가 있으면 다시 고르지 않아도 돼요. 크롬이 물으면 "항상 허용"을 고르면 다음부터는 저절로 돼요.';
         setStatus(message);
         await publishInstall('blocked', message, version);
         if (automatic) await browser.notifications.create('refresher-update-available', {
@@ -194,6 +195,30 @@ if (import.meta.env.FIREFOX) {
             return saved;
         } catch {
             return null;
+        }
+    };
+
+    // 버튼을 누른 순간, 전에 고른 폴더가 있으면 그 폴더 권한만 다시 물어요(크롬 창에서 "항상 허용"을 고르면 다음부터는 묻지 않아요).
+    // 저장된 폴더가 없거나 거절하면 null → 그때만 폴더 고르기 창을 열어요.
+    const askSavedDir = async (): Promise<FileSystemDirectoryHandle | null> => {
+        const saved = await loadDir();
+        if (!saved) return null;
+        try {
+            if (await saved.requestPermission({mode: "readwrite"}) !== "granted") return null;
+            await verifyDir(saved);
+            return saved;
+        } catch {
+            return null;
+        }
+    };
+
+    // 폴더에 이미 새 버전 파일이 들어 있으면(예: 직접 복사해 넣은 경우) 폴더를 고를 필요 없이 다시 불러오기만 하면 돼요.
+    const versionOnDisk = async (): Promise<string> => {
+        try {
+            const response = await fetch(browser.runtime.getURL("/manifest.json"), {cache: "no-store"});
+            return String((await response.json())?.version || "");
+        } catch {
+            return "";
         }
     };
 
@@ -317,6 +342,14 @@ if (import.meta.env.FIREFOX) {
                 await publishInstall('error', 'Chrome용 설치 파일이 아직 없어요. 다음 확인 때 다시 시도해요.');
                 return;
             }
+            const onDisk = await versionOnDisk();
+            if (onDisk && onDisk !== running && !isNewerVersion(release.latest, onDisk)) {
+                const message = `${onDisk} 새 버전이 이미 BongExtend 폴더에 있어요. 다시 불러올게요.`;
+                setStatus(message);
+                await publishInstall('done', message, onDisk);
+                setTimeout(() => browser.runtime.reload(), 800);
+                return;
+            }
             setStatus("업데이트를 확인했어요.");
             if (startButton) startButton.disabled = false;
             const savedDir = await findGrantedInstallDir();
@@ -402,9 +435,13 @@ if (import.meta.env.FIREFOX) {
             void runUpdate(undefined, Promise.reject(new Error("이 브라우저는 폴더 선택을 지원하지 않아요.")));
             return;
         }
-        // Start the folder picker before any async storage or permission reads.
-        const selectedDir = window.showDirectoryPicker({mode: "readwrite", id: "bongextend-install"});
-        void runUpdate(undefined, selectedDir);
+        void (async () => {
+            // 전에 고른 폴더가 있으면 폴더를 다시 고르지 않고 권한만 다시 받아요.
+            const saved = await askSavedDir();
+            if (saved) { void runUpdate(saved); return; }
+            const selectedDir = window.showDirectoryPicker({mode: "readwrite", id: "bongextend-install"});
+            void runUpdate(undefined, selectedDir);
+        })();
     });
 
     resumeButton?.addEventListener("click", async () => {
@@ -416,7 +453,8 @@ if (import.meta.env.FIREFOX) {
             resumeButton.disabled = false;
             return;
         }
-        const selectedDir = window.showDirectoryPicker({mode: "readwrite", id: "bongextend-install"});
+        const saved = await askSavedDir();
+        const selectedDir = saved ? Promise.resolve(saved) : window.showDirectoryPicker({mode: "readwrite", id: "bongextend-install"});
 
         try {
             const pending = normalizePending(await loadPending());
