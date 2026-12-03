@@ -29,7 +29,7 @@ export async function loadIconBitmap(iconUrl) {
     if (!response.ok) throw new Error("Toolbar icon unavailable");
     return createImageBitmap(await response.blob());
 }
-export function drawPercentFrame(_bitmap, percent, color = "#72e5ff", track = ICON_TRACK) {
+export function drawPercentFrame(_bitmap, percent, color = "#0ea5e9", track = ICON_TRACK) {
     const images = {};
     const amount = Math.min(100, Math.max(0, Number(percent) || 0)) / 100;
     for (const size of [16, 32]) {

@@ -1,23 +1,28 @@
 // Keep the unread-mail badge intact. Only the current tab's icon/title change.
-// 도구막대 아이콘(4번 시안): 어두운 원 + 굵은 링 + 가운데 파란 점. 칸을 꽉 채워 16px에서도 잘 보여요.
-// from/sweep: 링에서 색칠할 부분(라디안, 12시가 0). sweep 이 2π 면 링 전체를 칠해요.
-export const ICON_BG = '#0f1218', ICON_TRACK = '#2a3340', ICON_DOT = '#8fb2ff';
-export function drawRingIcon(ctx, size, { color = ICON_DOT, track = ICON_TRACK, from = 0, sweep = 0 } = {}) {
-  const u = size / 32, c = size / 2, r = 13.2 * u, start = from - Math.PI / 2;
+// 도구막대 아이콘(2차 10번 시안): 흰 원이 12시부터 시계 방향으로 color 만큼 차고, 가운데 보라 원에 흰 B.
+// from/sweep: 채울 부분(라디안, 12시가 0). sweep 이 2π 면 전체를 칠해요.
+export const ICON_BG = '#ffffff', ICON_TRACK = '#ffffff', ICON_DOT = '#5b3df5';
+export function drawRingIcon(ctx, size, { color = '#22c55e', track = ICON_TRACK, from = 0, sweep = 0 } = {}) {
+  const u = size / 32, c = size / 2, r = 15.5 * u, start = from - Math.PI / 2;
   ctx.clearRect(0, 0, size, size);
-  ctx.fillStyle = ICON_BG;
-  ctx.beginPath(); ctx.arc(c, c, 15.5 * u, 0, Math.PI * 2); ctx.fill();
-  ctx.lineWidth = 5 * u;
-  ctx.strokeStyle = track;
-  ctx.beginPath(); ctx.arc(c, c, r, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = track;
+  ctx.beginPath(); ctx.arc(c, c, r, 0, Math.PI * 2); ctx.fill();
   if (sweep > 0) {
-    const full = sweep >= Math.PI * 2 - 1e-6;
-    ctx.strokeStyle = color;
-    ctx.lineCap = full ? 'butt' : 'round';
-    ctx.beginPath(); ctx.arc(c, c, r, start, start + Math.min(sweep, Math.PI * 2)); ctx.stroke();
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    if (sweep >= Math.PI * 2 - 1e-6) ctx.arc(c, c, r, 0, Math.PI * 2);
+    else { ctx.moveTo(c, c); ctx.arc(c, c, r, start, start + sweep); ctx.closePath(); }
+    ctx.fill();
   }
   ctx.fillStyle = ICON_DOT;
-  ctx.beginPath(); ctx.arc(c, c, 5 * u, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(c, c, 9.5 * u, 0, Math.PI * 2); ctx.fill();
+  if (typeof ctx.fillText === 'function') {
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `900 ${Math.round(13 * u)}px "Arial Black", Arial, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('B', c, c + 0.6 * u);
+  }
 }
 
 // 번역·다운로드 중 도는 스피너 12장. 그림은 코드로 그려서 아이콘 파일이 필요 없어요.
@@ -27,7 +32,7 @@ export async function renderProgressFrames() {
     for (const size of [16, 32]) {
       const canvas = new OffscreenCanvas(size, size);
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
-      drawRingIcon(ctx, size, { color: '#72e5ff', from: phase * Math.PI / 6, sweep: Math.PI * 1.25 });
+      drawRingIcon(ctx, size, { color: '#0ea5e9', from: phase * Math.PI / 6, sweep: Math.PI * 1.25 });
       images[size] = ctx.getImageData(0, 0, size, size);
     }
     return images;
