@@ -2,12 +2,12 @@
 // @ts-ignore plain JS shared with the background
 import {formatReset, remainingLevel, USAGE_SNAPSHOT_KEY} from "@/modules/usage/usage.js";
 // @ts-ignore plain JS shared with the background
-import {CHATGPT_ORIGIN, CLAUDE_ORIGIN} from "@/modules/usage/background.js";
+import {CHATGPT_ORIGIN, CLAUDE_ORIGIN, CLAUDE_SOURCE_KEY} from "@/modules/usage/background.js";
 
 type Row = {id: string; label: string; remainingPercent: number; usedPercent: number; resetsAt: number | null};
 type Snapshot = {
     checkedAt: number;
-    claude: {status: string; windows: Row[]; message?: string; source?: string; local?: {status: string}; web?: {status: string}};
+    claude: {status: string; windows: Row[]; message?: string; source?: string; choice?: string; local?: {status: string}; web?: {status: string; orgs?: {id: string; name: string}[]; org?: string}};
     codex: {source: string; windows: Row[]; plan: string; recordedAt: number | null; web: {status: string; message?: string}; local: {status: string}};
 };
 
@@ -43,11 +43,12 @@ function windowRow(row: Row, now: number): HTMLElement {
     return wrap;
 }
 
-function card(title: string, badge: string, rows: Row[], notes: string[], actions: HTMLElement[], now: number): HTMLElement {
+function card(title: string, badge: string | HTMLElement, rows: Row[], notes: string[], actions: HTMLElement[], now: number): HTMLElement {
     const box = el("section", "be-card usage-card");
     const head = el("div", "usage-card-head");
     head.append(el("h4", "", title));
-    if (badge) head.append(el("span", "usage-badge", badge));
+    if (typeof badge !== "string") head.append(badge);
+    else if (badge) head.append(el("span", "usage-badge", badge));
     box.append(head);
     for (const row of rows) box.append(windowRow(row, now));
     for (const note of notes) box.append(el("p", "be-hint usage-note", note));
@@ -85,15 +86,40 @@ export function setupUsage(onError: (error: unknown) => void) {
         cards.replaceChildren();
 
         const claude = snapshot.claude;
+        const choice = claude.choice || "auto";
+        const orgs = claude.web?.orgs || [];
         const claudeNotes: string[] = [];
         const claudeActions: HTMLElement[] = [];
+        const localBad = claude.local && claude.local.status !== "ok";
         if (!claude.windows.length) {
-            if (claude.local && claude.local.status !== "ok") claudeNotes.push(NOTES[claude.local.status] || NOTES.error);
-            if (claude.web?.status === "permission") { claudeNotes.push("대신 웹 계정으로 연결할 수도 있어요."); claudeActions.push(allow([CLAUDE_ORIGIN])); }
-            else if (claude.web?.status && claude.web.status !== "permission" && !claudeNotes.length) claudeNotes.push(NOTES[claude.web.status] || NOTES.error);
+            if (choice !== "web" && !choice.startsWith("web:") && localBad) claudeNotes.push(NOTES[claude.local!.status] || NOTES.error);
+            if (choice !== "local") {
+                if (claude.web?.status === "permission") { claudeNotes.push(choice === "auto" ? "대신 웹 계정으로 연결할 수도 있어요." : "웹 계정을 보려면 연결을 허용해 주세요."); claudeActions.push(allow([CLAUDE_ORIGIN])); }
+                else if (claude.web?.status && !claudeNotes.length) claudeNotes.push(NOTES[claude.web.status] || NOTES.error);
+            }
+        } else if (choice === "auto" && claude.source === "web" && localBad) {
+            claudeNotes.push(`PC 앱(Claude Code)에 연결하지 못해서 웹 계정 값을 보여 줘요. ${NOTES[claude.local!.status] || NOTES.error}`);
         }
-        const claudeBadge = claude.windows.length ? (claude.source === "local" ? "내 PC 로그인" : "웹 계정") : "";
-        cards.append(card("Claude", claudeBadge, claude.windows, claudeNotes, claudeActions, now));
+        // 어디서 가져올지 직접 고르기: 자동(앱 먼저) · PC 앱 · 웹 계정(여러 개면 계정마다).
+        const picker = el<HTMLSelectElement>("select", "usage-source");
+        picker.setAttribute("aria-label", "Claude 사용량 가져올 곳");
+        const using = claude.windows.length ? (claude.source === "local" ? " · 지금 PC 앱" : " · 지금 웹") : "";
+        const options: [string, string][] = [["auto", `자동 (PC 앱 먼저)${choice === "auto" ? using : ""}`], ["local", "PC 앱 (Claude Code)"]];
+        if (orgs.length) for (const org of orgs) options.push([`web:${org.id}`, `웹 · ${org.name}`]);
+        else options.push(["web", "웹 계정 (claude.ai)"]);
+        if (!options.some(([value]) => value === choice)) options.push([choice, "웹 계정 (저장된 선택)"]);
+        for (const [value, label] of options) {
+            const option = el<HTMLOptionElement>("option", "", label);
+            option.value = value;
+            option.selected = value === choice;
+            picker.append(option);
+        }
+        picker.addEventListener("change", async () => {
+            picker.disabled = true;
+            try { await chrome.storage.local.set({[CLAUDE_SOURCE_KEY]: picker.value}); } catch (error) { onError(error); }
+            await refresh(true);
+        });
+        cards.append(card("Claude", picker, claude.windows, claudeNotes, claudeActions, now));
 
         const codex = snapshot.codex;
         const notes: string[] = [];

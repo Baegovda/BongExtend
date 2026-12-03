@@ -170,3 +170,25 @@ test("loadUsage falls back to the Codex log, then to the web account", async () 
     assert.equal(nothing.claude.local.status, "helper");
     assert.equal(nothing.codex.local.status, "helper");
 });
+
+test("loadUsage follows the user's Claude source choice", async () => {
+    const A = "11111111-2222-3333-4444-555555555555", B = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+    const fetchImpl = async (url) => {
+        if (url.endsWith("/api/organizations")) return json([{uuid: A, name: "개인"}, {uuid: B, name: "팀"}]);
+        if (url.includes(B) && url.endsWith("/usage")) return json({five_hour: {utilization: 70, resets_at: "2026-11-11T15:00:00Z"}});
+        if (url.includes("claude.ai") && url.endsWith("/usage")) return json({five_hour: {utilization: 40, resets_at: "2026-11-11T15:00:00Z"}});
+        return json({}, 403);
+    };
+    const runtime = nativeReply({type: "usage-local", claude: {status: "ok", usage: {five_hour: {utilization: 10, resets_at: "2026-11-11T15:00:00Z"}}}, codex: {api: {status: "none"}, log: {type: "codex-usage", empty: true}}});
+    const auto = await loadUsage({fetchImpl, permissions: granted, runtime, now: () => NOW, claudeSource: "auto"});
+    assert.equal(auto.claude.source, "local");
+    assert.deepEqual(auto.claude.web.orgs.map((org) => org.name), ["개인", "팀"]);
+    const team = await loadUsage({fetchImpl, permissions: granted, runtime, now: () => NOW, claudeSource: `web:${B}`});
+    assert.equal(team.claude.source, "web");
+    assert.equal(team.claude.windows[0].usedPercent, 70);
+    assert.equal(team.claude.choice, `web:${B}`);
+    const noHelper = {lastError: {message: "missing"}, sendNativeMessage: (_h, _m, cb) => cb(undefined)};
+    const localOnly = await loadUsage({fetchImpl, permissions: granted, runtime: noHelper, now: () => NOW, claudeSource: "local"});
+    assert.equal(localOnly.claude.windows.length, 0, "PC app only: never falls back to the web");
+    assert.equal(localOnly.claude.status, "helper");
+});

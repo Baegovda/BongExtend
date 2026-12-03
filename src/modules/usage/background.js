@@ -34,17 +34,21 @@ const hasOrigin = async (origin, permissions) => {
     try { return await permissions.contains({origins: [origin]}); } catch { return false; }
 };
 
-export async function fetchClaude({fetchImpl = fetch, permissions = chrome.permissions} = {}) {
-    if (!(await hasOrigin(CLAUDE_ORIGIN, permissions))) return {status: "permission", windows: []};
+// orgId: 사용자가 고른 웹 계정(조직). 없거나 목록에 없으면 첫 번째 계정을 써요. orgs 로 고를 수 있는 계정 목록을 돌려줘요.
+export async function fetchClaude({fetchImpl = fetch, permissions = chrome.permissions, orgId = ""} = {}) {
+    if (!(await hasOrigin(CLAUDE_ORIGIN, permissions))) return {status: "permission", windows: [], orgs: []};
+    let orgs = [];
     try {
-        const orgs = await getJson(fetchImpl, "https://claude.ai/api/organizations");
-        const org = (Array.isArray(orgs) ? orgs : []).find((item) => UUID.test(String(item?.uuid || "")));
-        if (!org) return {status: "login", windows: []};
-        const usage = await getJson(fetchImpl, `https://claude.ai/api/organizations/${encodeURIComponent(org.uuid)}/usage`);
+        const list = await getJson(fetchImpl, "https://claude.ai/api/organizations");
+        orgs = (Array.isArray(list) ? list : []).filter((item) => UUID.test(String(item?.uuid || "")))
+            .map((item) => ({id: String(item.uuid), name: typeof item.name === "string" && item.name.trim() ? item.name.trim().slice(0, 80) : "Claude 계정"}));
+        const org = orgs.find((item) => item.id === orgId) || orgs[0];
+        if (!org) return {status: "login", windows: [], orgs};
+        const usage = await getJson(fetchImpl, `https://claude.ai/api/organizations/${encodeURIComponent(org.id)}/usage`);
         const windows = parseClaudeUsage(usage);
-        return windows.length ? {status: "ok", windows} : {status: "empty", windows: []};
+        return windows.length ? {status: "ok", windows, orgs, org: org.id} : {status: "empty", windows: [], orgs, org: org.id};
     } catch (error) {
-        return {status: error.status || "error", windows: [], message: error.message || ""};
+        return {status: error.status || "error", windows: [], orgs, message: error.message || ""};
     }
 }
 
@@ -95,11 +99,33 @@ export async function fetchLocalUsage({runtime = chrome.runtime, now = Date.now}
 
 const firstWithWindows = (sources) => sources.find((item) => item.windows?.length) || {source: "", windows: [], plan: "", recordedAt: null};
 
-// 이 PC의 로그인(로컬)을 먼저 쓰고, 없을 때만 웹 계정 값을 써요.
+// Claude 값을 어디서 가져올지: "auto"(PC 앱 먼저, 안 되면 웹) · "local"(PC 앱만) · "web:<계정 id>"(그 웹 계정만).
+export const CLAUDE_SOURCE_KEY = "usage.claudeSource";
+export const parseClaudeSource = (value) => {
+    const text = typeof value === "string" ? value : "";
+    if (text === "local") return {mode: "local", orgId: ""};
+    if (text.startsWith("web:") && UUID.test(text.slice(4))) return {mode: "web", orgId: text.slice(4)};
+    if (text === "web") return {mode: "web", orgId: ""};
+    return {mode: "auto", orgId: ""};
+};
+async function readClaudeSource(deps) {
+    if (deps.claudeSource !== undefined) return deps.claudeSource;
+    try { return (await chrome.storage.local.get(CLAUDE_SOURCE_KEY))[CLAUDE_SOURCE_KEY] || "auto"; } catch { return "auto"; }
+}
+
+// 기본은 이 PC의 앱 로그인(Claude Code)을 먼저 쓰고, 없을 때만 웹 계정 값을 써요. 사용자가 고르면 그것만 써요.
 export async function loadUsage(deps = {}) {
-    const [local, claudeWeb, codexWeb] = await Promise.all([fetchLocalUsage(deps), fetchClaude(deps), fetchCodexWeb(deps)]);
-    const claudeFrom = firstWithWindows([{source: "local", windows: local.claude.windows}, {source: "web", windows: claudeWeb.windows}]);
-    const claudeStatus = claudeFrom.windows.length ? "ok" : (local.claude.status !== "helper" && local.claude.status !== "none" ? local.claude.status : claudeWeb.status);
+    const choice = String(await readClaudeSource(deps));
+    const {mode, orgId} = parseClaudeSource(choice);
+    const [local, claudeWeb, codexWeb] = await Promise.all([fetchLocalUsage(deps), fetchClaude({...deps, orgId}), fetchCodexWeb(deps)]);
+    const claudeSources = mode === "local" ? [{source: "local", windows: local.claude.windows}]
+        : mode === "web" ? [{source: "web", windows: claudeWeb.windows}]
+        : [{source: "local", windows: local.claude.windows}, {source: "web", windows: claudeWeb.windows}];
+    const claudeFrom = firstWithWindows(claudeSources);
+    const claudeStatus = claudeFrom.windows.length ? "ok"
+        : mode === "local" ? local.claude.status
+        : mode === "web" ? claudeWeb.status
+        : (local.claude.status !== "helper" && local.claude.status !== "none" ? local.claude.status : claudeWeb.status);
     const codexFrom = firstWithWindows([
         {source: "local", windows: local.codex.api.windows, plan: local.codex.api.plan, recordedAt: null},
         {source: "local-log", windows: local.codex.log.windows, plan: "", recordedAt: local.codex.log.recordedAt || null},
@@ -107,7 +133,8 @@ export async function loadUsage(deps = {}) {
     ]);
     return {
         checkedAt: (deps.now || Date.now)(),
-        claude: {status: claudeStatus, windows: claudeFrom.windows, source: claudeFrom.source || "", message: claudeWeb.message || "", local: {status: local.claude.status}, web: {status: claudeWeb.status}},
+        claude: {status: claudeStatus, windows: claudeFrom.windows, source: claudeFrom.source || "", message: claudeWeb.message || "", choice: mode === "web" ? (orgId ? `web:${orgId}` : "web") : mode,
+            local: {status: local.claude.status}, web: {status: claudeWeb.status, orgs: claudeWeb.orgs || [], org: claudeWeb.org || ""}},
         codex: {
             source: codexFrom.source || "", windows: codexFrom.windows, plan: codexFrom.plan || "", recordedAt: codexFrom.recordedAt || null,
             web: {status: codexWeb.status, message: codexWeb.message || ""},
