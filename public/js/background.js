@@ -1204,12 +1204,10 @@ async function showNotification(params = {}) {
                             let manyLinesNotifs = false; //!DetectClient.isMac() && !DetectClient.isChromeOS();
                             let usingTitle = false;
 
+                            // BongExtend: 받은 계정은 알림 아래 작은 줄(contextMessage)에 적고, 제목 줄은 "보낸 사람: 제목", 본문 줄은 메일 내용으로 써요.
+                            // (전에는 계정 이름이 제목 줄을 차지해서 메일 내용이 잘려 안 보였어요.)
                             if (accounts.length >= 2 && await storage.get("displayAccountReceivingEmail")) {
-                                usingTitle = true;
-                                options.title += await firstEmail.account.getEmailDisplayName();
-                                if (manyLinesNotifs) {
-                                    options.title += "\n";
-                                }
+                                options.contextMessage = await firstEmail.account.getEmailDisplayName();
                             }
 
                             let canUseTitle = manyLinesNotifs || !usingTitle;
@@ -1798,6 +1796,10 @@ async function performButtonAction(params) {
 			openParams.openInNewTab = true;
 		}
 		
+		// BongExtend: 알림을 누르면 Gmail 웹 대신 BongExtend 메일 탭에서 그 메일을 열어요(새 탭으로 열기 설정은 그대로).
+		if (!openParams.openInNewTab && globalThis.BongExtendOpenMailTab) {
+			try { await globalThis.BongExtendOpenMailTab(notifMails.length == 1 ? {mail: notifMails.first().id} : {}); clearRichNotification(params.notificationId); return; } catch (error) { console.warn("메일 탭을 열지 못해서 Gmail로 열어요.", error); }
+		}
 		if (notifMails.length == 1) {
 			notifMails.first().open(openParams);
 		} else {

@@ -64,6 +64,8 @@ import {startSecurityNagBlock} from "@/modules/security-nag/background.js";
 import {startDownloadSpinner, drawPercentFrame, loadIconBitmap} from "@/modules/downloads/toolbar-spinner.js";
 // @ts-ignore plain JS: toolbar ring shows Claude usage when nothing is downloading
 import {usageIdlePicture} from "@/modules/usage/ring.js";
+// @ts-ignore plain JS: mail notification click opens the BongExtend mail tab
+import {createMailTabOpener} from "@/modules/gmail/open-mail-tab.js";
 // @ts-ignore plain JS (browser code): download complete notice + sound, catches missed complete events
 import {createCompleteNotifier} from "@/modules/downloads/complete-notice.js";
 // @ts-ignore 순수 JS
@@ -204,6 +206,10 @@ export default defineBackground(() => {
     } catch (error) {
         console.warn("BongExtend 도구막대를 복구하지 못했어요.", error);
     }
+
+    // 메일 알림을 누르면 BongExtend 메일 탭에서 그 메일을 열어요(메일 엔진과 네이버 알림이 같이 써요).
+    const openMailTab = createMailTabOpener({api: chrome, defaultPopup: rootManifest.action?.default_popup || "popup.html"});
+    (globalThis as typeof globalThis & {BongExtendOpenMailTab?: (target: {mail?: string; naverMail?: string}) => Promise<unknown>}).BongExtendOpenMailTab = openMailTab;
 
     // Checker Plus calls this after its unreadCount write has committed.
     // Mirror that one authoritative count to BongExtend storage and toolbar.

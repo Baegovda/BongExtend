@@ -183,6 +183,10 @@ const {chromium}=require('playwright');const fs=require('node:fs'),os=require('n
   assert.equal(await compactMail.locator('#beNaverReader').evaluate(e=>Math.round(e.getBoundingClientRect().width)===innerWidth),true,'reader fills its actual mail frame at 520px shell width');
   assert.equal(await compactMail.locator('#beNaverReader').evaluate(e=>[...e.querySelectorAll('button,iframe')].every(el=>el.getBoundingClientRect().right<=innerWidth+1)),true);
   await compact.emulateMedia({colorScheme:'dark'});await compact.screenshot({path:path.join(folder,'naver-reader-520-dark.png'),animations:'disabled'});await compact.close();
+  // 네이버 메일 알림을 누르면 popup.html?tab=gmail&naverMail=번호 로 열리고, 그 메일이 앱 안에서 바로 펼쳐져요.
+  const fromNotice=await context.newPage();await fromNotice.goto(`chrome-extension://${id}/popup.html?tab=gmail&naverMail=125`);
+  const noticeMail=fromNotice.frameLocator('#checkerPlusMailFrame');await noticeMail.locator('#beNaverReader').waitFor({state:'visible',timeout:15000});
+  await noticeMail.frameLocator('#beNaverBody').locator('h2').waitFor();assert.match(reads.at(-1),/mailSN=125/);await fromNotice.close();
   await page.reload();await frame.locator('#naverMailList li').nth(2).waitFor();
   inbox=page.frames().find(f=>f.url().includes('/checkerplus-popup.html'));
   await inbox.evaluate(()=>{const row=document.createElement('section');row.className='account';row.id='restoredGmail';row.setAttribute('email','fixture@gmail.com');row.innerHTML='<div class="accountHeader">Gmail</div>';document.getElementById('inbox').append(row);});

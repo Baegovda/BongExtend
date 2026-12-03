@@ -16,6 +16,8 @@ export function setupNaverMail(){
  let avatarInfo:{show:boolean;id:string;unread:number}={show:false,id:'',unread:0};
  let reader:ReturnType<typeof createNaverReader>|undefined;
  let moveDocument:Document|undefined,moveListener:EventListener|undefined;
+ // 네이버 메일 알림을 눌러 왔으면(popup.html?naverMail=번호) 그 메일을 앱 안에서 바로 열어요(한 번만).
+ let pendingNaverMail=new URLSearchParams(location.search).get('naverMail')||'';if(!/^\d{1,30}$/.test(pendingNaverMail))pendingNaverMail='';
  const ORDER_KEY='core.mailAccountOrder';let accountOrder:string[]=[];
  // 계정에서 가장 최근에 온 (안 읽은) 메일의 시각. 메일이 없으면 0이에요.
  const latestMail=(row:HTMLElement)=>{
@@ -228,6 +230,7 @@ export function setupNaverMail(){
     sender.className='be-naver-sender';subject.className='be-naver-subject';snippet.className='be-naver-snippet';time.className='be-naver-time';
     sender.textContent=message.sender||'보낸 사람';subject.textContent=message.subject;snippet.textContent=message.snippet;time.textContent=message.time?new Date(message.time).toLocaleString('ko-KR'):'';
     open.append(sender,time,subject,snippet);row.append(open);list.append(row);
+    if(pendingNaverMail&&message.id===pendingNaverMail&&reader){pendingNaverMail='';const target=open;requestAnimationFrame(()=>{target.scrollIntoView({block:'nearest'});reader?.open(config!.id!,message,target);});}
    }
    section.append(list);
   }
