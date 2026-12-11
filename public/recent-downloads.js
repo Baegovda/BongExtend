@@ -3,24 +3,39 @@
  const size=n=>!Number.isFinite(n)||n<0?'크기 확인 중':n<1024?`${n} B`:n<1048576?`${(n/1024).toFixed(2)} KB`:n<1073741824?`${(n/1048576).toFixed(2)} MB`:`${(n/1073741824).toFixed(2)} GB`;
  const report=message=>$('notice').textContent=message;
  function host(url){try{return new URL(url).hostname || '로컬 파일';}catch{return '주소 정보 없음';}}
- function date(item){const value=new Date(item.endTime||item.startTime);if(!Number.isFinite(+value))return '';return value.toLocaleDateString('ko-KR')===new Date().toLocaleDateString('ko-KR')?value.toLocaleTimeString('ko-KR',{hour:'numeric',minute:'2-digit'}):value.toLocaleDateString('ko-KR',{month:'long',day:'numeric'});}
+ function date(item){const value=new Date(item.endTime||item.startTime);if(!Number.isFinite(+value))return '';return value.toLocaleDateString('ko-KR')===new Date().toLocaleDateString('ko-KR')?value.toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'}):value.toLocaleDateString('ko-KR',{month:'long',day:'numeric'});}
  async function icon(item,img){if(item.native){img.src=chrome.runtime.getURL('images/video-file.svg');return;}const key=item.id+':'+item.filename;if(!icons.has(key))icons.set(key,chrome.downloads.getFileIcon(item.id,{size:32}).catch(()=>null));const src=await icons.get(key);if(src&&img.isConnected)img.src=src;}
  // 줄 버튼 아이콘(일시정지·이어받기·취소·다시 받기·진행 상황). 글자는 마우스를 올리면 보이고 화면 읽기 프로그램도 읽어요.
  const ICONS={'일시정지':'<path d="M9 6v12M15 6v12"/>','이어받기':'<path d="M8 5.5v13l10.5-6.5z"/>','취소':'<rect x="6.5" y="6.5" width="11" height="11" rx="2"/>','다시 받기':'<path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5"/>','진행 상황':'<path d="M4 19V11M10 19V6M16 19v-5M22 19V9" transform="translate(-1 0)"/>'};
  function action(container,label,fn){const button=document.createElement('button');button.type='button';if(ICONS[label]){button.className='row-icon';button.title=label;button.setAttribute('aria-label',label);button.innerHTML=`<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[label]}</svg>`;}else button.textContent=label;button.onclick=async()=>{button.disabled=true;try{await fn();await refresh();}catch{report('요청을 처리하지 못했어요. 파일 상태를 확인해 주세요.');}finally{button.disabled=false;}};container.append(button);}
  // 받는 중인 파일의 자세한 상태: 받은 크기 / 전체 크기 · 속도 · 남은 시간
- function remaining(sec){if(!Number.isFinite(sec)||sec<0)return '';sec=Math.round(sec);if(sec<60)return `${Math.max(1,sec)}초 남음`;if(sec<3600)return `${Math.floor(sec/60)}분 ${sec%60?sec%60+'초 ':''}남음`;return `${Math.floor(sec/3600)}시간 ${Math.floor(sec%3600/60)}분 남음`;}
+ // 남은 시간은 hh:mm:ss 로 보여요(칸 제목이 '남은 시간'이에요).
+ function remaining(sec){if(!Number.isFinite(sec)||sec<0)return '';sec=Math.max(1,Math.round(sec));const two=n=>String(n).padStart(2,'0');return `${two(Math.floor(sec/3600))}:${two(Math.floor(sec%3600/60))}:${two(sec%60)}`;}
  function progressText(item,speed){
-  if(item.native){const pct=Math.floor(item.bytesReceived);return {short:`처리 중 ${pct}%`,long:`영상·음성 처리 중 ${pct}%`,size:'',rate:''};}
+  if(item.native){const pct=Math.floor(item.bytesReceived);return {short:`처리 중 ${pct}%`,long:`영상·음성 처리 중 ${pct}%`,size:'',speed:'',left:''};}
   const got=item.bytesReceived||0,total=item.totalBytes>0?item.totalBytes:0,pct=total?Math.min(100,Math.floor(got/total*100)):null;
   // size: 받은 크기 / 전체 크기(용량 현황), rate: 속도 · 남은 시간. 화면에서는 두 칸으로 따로 보여요.
   const sizeText=total?`${size(got)} / ${size(total)}`:got>0?`${size(got)} 받음 (전체 크기 모름)`:'서버에 연결하는 중';
-  if(item.paused)return {short:pct==null?'일시정지':`${pct}%`,long:`일시정지 · ${total?`${size(got)} / ${size(total)}`:`${size(got)} 받음`}`,size:sizeText,rate:'일시정지'};
-  const rate=[];if(speed>0)rate.push(`${size(speed)}/s`);
+  if(item.paused)return {short:pct==null?'일시정지':`${pct}%`,long:`일시정지 · ${total?`${size(got)} / ${size(total)}`:`${size(got)} 받음`}`,size:sizeText,speed:'일시정지',left:''};
+  const speedText=speed>0?`${size(speed)}/s`:'';
   let left=NaN;const end=Date.parse(item.estimatedEndTime||'');if(Number.isFinite(end))left=(end-Date.now())/1000;else if(total&&speed>0)left=(total-got)/speed;
-  const leftText=remaining(left);if(leftText)rate.push(leftText);
-  return {short:pct==null?(speed>0?`${size(speed)}/s`:'연결 중'):`${pct}%`,long:[sizeText,...rate].join(' · '),size:sizeText,rate:rate.join(' · ')||'속도 확인 중'};
+  const leftText=remaining(left);
+  return {short:pct==null?(speed>0?`${size(speed)}/s`:'연결 중'):`${pct}%`,long:[sizeText,speedText,leftText].filter(Boolean).join(' · '),size:sizeText,speed:speedText||'속도 확인 중',left:leftText};
  }
+ // 칸 제목 줄: 칸 사이 경계를 끌어 너비를 바꿔요(두 번 누르면 원래대로). 너비는 이 PC에 저장돼요.
+ const COLS={info:['용량·주소',120],speed:['속도',72],left:['남은 시간',64],state:['상태',52],time:['시간',38]},COL_KEY='bongextend.downloads.columns';
+ let widths={};try{widths=JSON.parse(localStorage.getItem(COL_KEY)||'{}')||{};}catch{widths={};}
+ const applyWidths=()=>{const list=$('list');for(const [key,[,base]] of Object.entries(COLS)){const w=Number(widths[key]);list.style.setProperty('--c-'+key,(Number.isFinite(w)&&w>=24?Math.min(480,w):base)+'px');}};
+ const saveWidths=()=>{try{localStorage.setItem(COL_KEY,JSON.stringify(widths));}catch{}};
+ const head=(()=>{const bar=document.createElement('div');bar.className='dl-head';bar.setAttribute('aria-hidden','true');const lead=document.createElement('span');lead.className='head-icon';const grid=document.createElement('div');grid.className='download-info';
+  const name=document.createElement('span');name.className='head-name';name.textContent='파일';grid.append(name);
+  for(const [key,[label]] of Object.entries(COLS)){const cell=document.createElement('span');cell.className='head-cell head-'+key;cell.textContent=label;const grip=document.createElement('span');grip.className='col-grip';grip.title='끌어서 칸 너비 바꾸기 · 두 번 누르면 원래대로';
+   grip.onpointerdown=event=>{event.preventDefault();const start=event.clientX,width=cell.getBoundingClientRect().width,room=Math.max(0,name.getBoundingClientRect().width-90);grip.setPointerCapture(event.pointerId);bar.classList.add('resizing');
+    grip.onpointermove=move=>{widths[key]=Math.round(Math.max(24,Math.min(480,width+room,width-(move.clientX-start))));/* 이름 칸이 90px 밑으로 줄지 않게 해요. */applyWidths();};
+    grip.onpointerup=grip.onpointercancel=()=>{grip.onpointermove=grip.onpointerup=grip.onpointercancel=null;bar.classList.remove('resizing');saveWidths();};};
+   grip.ondblclick=()=>{delete widths[key];applyWidths();saveWidths();};cell.append(grip);grid.append(cell);}
+  const act=document.createElement('span');act.className='head-act';grid.append(act);const tail=document.createElement('span');tail.className='head-tail';bar.append(lead,grid,tail);return bar;})();
+ applyWidths();
  function render(){const focused=document.activeElement,focusedRow=focused?.closest?.('.download-row'),focusId=focusedRow?.dataset.id,focusIndex=focusedRow?[...focusedRow.querySelectorAll('button')].indexOf(focused):-1;
  const term=$('search').value.trim().toLowerCase(),matched=items.filter(item=>`${item.filename} ${item.url}`.toLowerCase().includes(term)),fragment=document.createDocumentFragment();
  for(const item of matched.slice(0,limit)){
@@ -30,11 +45,13 @@
   const source=document.createElement('div');source.className='source';source.textContent=item.native?'PC 영상 다운로드':host(item.finalUrl||item.url);source.title=item.finalUrl||item.url;
   const meta=document.createElement('div');meta.className='meta';const state=document.createElement('span'),when=document.createElement('time');when.textContent=date(item);when.dateTime=item.endTime||item.startTime;
   if(item.exists===false){state.textContent='파일 없음';state.title='파일을 찾을 수 없습니다';state.className='error';}else if(item.state==='interrupted'){state.textContent='중단됨';state.title='다운로드가 중단됐어요. 다시 받기를 눌러 재시도할 수 있어요.';state.className='error';}else state.textContent=item.native?'저장 완료':size(item.totalBytes>0?item.totalBytes:item.fileSize);
-  meta.append(state,when);info.append(name,source,meta);
+  // 칸: 이름 · 용량/주소 · 속도 · 남은 시간 · 상태 · 시간 · 버튼. 받는 중이 아닌 줄은 속도·남은 시간 칸이 비어 있어요.
+  const speedCell=document.createElement('div'),leftCell=document.createElement('div');speedCell.className='speed';leftCell.className='left';
+  meta.append(state,when);info.append(name,source,speedCell,leftCell,meta);
   // 크롬이 '위험할 수 있는 파일'·'검사 필요'로 붙잡아 둔 다운로드: 100%에서 멈춘 채 저장도 실행도 안 돼요. 여기서 바로 정할 수 있게 해요.
   const hold=!item.native&&globalThis.BongDownloadDanger?.dangerHold(item);
   if(hold){state.textContent=hold.short;state.title=hold.detail;state.className=hold.kind==='scanning'?'':'error';source.textContent=hold.detail;source.title=hold.detail;row.classList.add('held');const actions=document.createElement('div');actions.className='row-actions';if(hold.canKeep)action(actions,'그래도 받기',async()=>{await chrome.downloads.acceptDanger(item.id);report('크롬 확인 창에서 "계속"을 누르면 저장돼요.');});action(actions,'버리기',()=>chrome.downloads.cancel(item.id));info.append(actions);}
-  else if(item.state==='in_progress'){const progress=document.createElement('progress');progress.max=100;progress.value=item.totalBytes>0?Math.min(100,item.bytesReceived/item.totalBytes*100):0;if(item.totalBytes<=0)progress.removeAttribute('value');const speed=samples.get(item.id)?.speed,detail=progressText(item,speed);state.textContent=detail.short;state.title=detail.long;if(!item.native){source.textContent=detail.size;source.title=(item.finalUrl||item.url||'')+' · '+detail.long;const rate=document.createElement('div');rate.className='rate';rate.textContent=detail.rate;rate.title=detail.long;source.after(rate);row.classList.add('active');}progress.setAttribute('aria-label','다운로드 진행률');const actions=document.createElement('div');actions.className='row-actions';if(item.native){action(actions,'진행 상황',()=>chrome.tabs.create({url:chrome.runtime.getURL('video-downloader.html')}));action(actions,'취소',()=>chrome.runtime.sendMessage({type:'BONG_VIDEO',action:'cancel'}));}else{action(actions,item.paused?'이어받기':'일시정지',()=>item.paused?chrome.downloads.resume(item.id):chrome.downloads.pause(item.id));action(actions,'취소',()=>chrome.downloads.cancel(item.id));}info.append(progress,actions);}
+  else if(item.state==='in_progress'){const progress=document.createElement('progress');progress.max=100;progress.value=item.totalBytes>0?Math.min(100,item.bytesReceived/item.totalBytes*100):0;if(item.totalBytes<=0)progress.removeAttribute('value');const speed=samples.get(item.id)?.speed,detail=progressText(item,speed);state.textContent=detail.short;state.title=detail.long;if(!item.native){source.textContent=detail.size;source.title=(item.finalUrl||item.url||'')+' · '+detail.long;speedCell.textContent=detail.speed;leftCell.textContent=detail.left;speedCell.title=leftCell.title=detail.long;row.classList.add('active');}progress.setAttribute('aria-label','다운로드 진행률');const actions=document.createElement('div');actions.className='row-actions';if(item.native){action(actions,'진행 상황',()=>chrome.tabs.create({url:chrome.runtime.getURL('video-downloader.html')}));action(actions,'취소',()=>chrome.runtime.sendMessage({type:'BONG_VIDEO',action:'cancel'}));}else{action(actions,item.paused?'이어받기':'일시정지',()=>item.paused?chrome.downloads.resume(item.id):chrome.downloads.pause(item.id));action(actions,'취소',()=>chrome.downloads.cancel(item.id));}info.append(progress,actions);}
   else if(item.state==='interrupted'||item.exists===false){const actions=document.createElement('div');actions.className='row-actions';action(actions,'다시 받기',()=>chrome.downloads.download({url:item.finalUrl||item.url}));info.append(actions);}
   // 줄마다 폴더 버튼: 누르면 파일 탐색기가 열리고 이 파일이 선택돼 있어요(chrome.downloads.show). PC 영상 다운로드·지워진 파일은 다운로드 폴더를 열어요.
   const folder=document.createElement('button');folder.type='button';folder.className='row-folder';const showsFile=!item.native&&item.exists!==false;folder.title=showsFile?'폴더에서 보기':'다운로드 폴더 열기';folder.setAttribute('aria-label',(showsFile?'폴더에서 보기: ':'다운로드 폴더 열기: ')+(item.filename.split(/[\\/]/).pop()||'파일'));
@@ -43,8 +60,9 @@
   // 줄마다 X 버튼: 누르면 '목록에서 지우기'와 '파일 삭제'를 골라요. 받는 중·확인 대기 줄에는 없어요.
   const removable=item.state!=='in_progress'&&!hold;if(removable){const x=document.createElement('button');x.type='button';x.className='row-remove';x.title='지우기';x.setAttribute('aria-label','지우기: '+(item.filename.split(/[\/]/).pop()||'파일'));x.setAttribute('aria-expanded',String(menuId===String(item.id)));
    x.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';x.onclick=event=>{event.stopPropagation();menuId=menuId===String(item.id)?null:String(item.id);render();};
-   row.append(image,info,folder,x);if(menuId===String(item.id))row.append(removeMenu(item));}else row.append(image,info,folder);fragment.append(row);
- }$('list').replaceChildren(fragment);$('empty').hidden=matched.length>0;$('empty').textContent=term?'검색 결과가 없어요. 파일 이름이나 주소를 바꿔 보세요.':'받은 파일이 없어요. 웹에서 파일을 받거나 위의 ‘영상 받기’를 눌러 시작해 보세요.';$('more').hidden=matched.length<=limit;$('more').textContent=`${Math.min(100,Math.max(0,matched.length-limit))}개 더 보기`;$('downloadCount').textContent=matched.length>limit?`${limit} / ${matched.length}개`:`${matched.length}개${term?' 검색 결과':''}`;
+   row.append(image,info,folder,x);if(menuId===String(item.id))row.append(removeMenu(item));}else{const spacer=document.createElement('span');spacer.className='row-spacer';row.append(image,info,folder,spacer);}
+  if(!info.querySelector('.row-actions')){const actions=document.createElement('div');actions.className='row-actions';info.append(actions);}fragment.append(row);
+ }const list=$('list');if(head.parentNode!==list)list.prepend(head);for(const old of [...list.children])if(old!==head)old.remove();list.append(fragment);head.hidden=!matched.length;list.classList.toggle('calm',!matched.slice(0,limit).some(item=>item.state==='in_progress'&&!item.native));$('empty').hidden=matched.length>0;$('empty').textContent=term?'검색 결과가 없어요. 파일 이름이나 주소를 바꿔 보세요.':'받은 파일이 없어요. 웹에서 파일을 받거나 위의 ‘영상 받기’를 눌러 시작해 보세요.';$('more').hidden=matched.length<=limit;$('more').textContent=`${Math.min(100,Math.max(0,matched.length-limit))}개 더 보기`;$('downloadCount').textContent=matched.length>limit?`${limit} / ${matched.length}개`:`${matched.length}개${term?' 검색 결과':''}`;
  if(focusId&&focusIndex>=0){const row=[...$('list').children].find(row=>row.dataset.id===focusId);(row?.querySelectorAll('button')[focusIndex]||row?.querySelector('button'))?.focus({preventScroll:true});}}
  // X 메뉴: 목록에서만 지우거나, 파일까지 PC에서 삭제해요(삭제는 한 번 더 물어봐요).
  function removeMenu(item){const menu=document.createElement('div');menu.className='row-remove-menu';menu.setAttribute('role','menu');menu.onclick=event=>event.stopPropagation();
