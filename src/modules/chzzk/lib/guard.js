@@ -11,7 +11,8 @@
   const si = root.setInterval.bind(root), st = root.setTimeout.bind(root), ci = root.clearInterval.bind(root);
   const wrap = (fn, onDead) => typeof fn !== 'function' ? fn : function (...a) {
     if (!alive()) { onDead(); return; }
-    try { return fn.apply(this, a); } catch (e) { if (isInvalidated(e)) { onDead(); return; } throw e; }
+    // 다시 던지면 크롬 오류 목록에 guard.js 줄만 남아 진짜 위치가 가려져요. 원래 위치가 담긴 stack 을 글로 남겨요.
+    try { return fn.apply(this, a); } catch (e) { if (isInvalidated(e)) { onDead(); return; } console.error('BongExtend 치지직 오류:', String(e && e.stack || e)); }
   };
   root.setInterval = (fn, ms, ...a) => { let id; id = si(wrap(fn, () => ci(id)), ms, ...a); return id; };
   root.setTimeout = (fn, ms, ...a) => st(wrap(fn, () => {}), ms, ...a);
