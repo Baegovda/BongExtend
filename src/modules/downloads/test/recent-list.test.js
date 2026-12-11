@@ -23,14 +23,14 @@ test('a running download shows size and speed in separate columns, with icon-onl
   window.eval(readFileSync(new URL('../../../../public/recent-downloads.js',import.meta.url),'utf8'));await new Promise(resolve=>setImmediate(resolve));
   const rows=[...window.document.querySelectorAll('.download-row.active')];assert.equal(rows.length,2);
   const big=rows.find(r=>r.dataset.id==='7');assert.equal(big.querySelector('.meta>span').textContent,'33%');
-  assert.equal(big.querySelector('.source').textContent,'100.00 MB / 300.00 MB','size has its own column');
+  assert.equal(big.querySelector('.size').textContent,'100.00 MB / 300.00 MB','size has its own column');assert.equal(big.querySelector('.source').textContent,'cdn.example.com','address has its own column');
   assert.equal(big.querySelector('.left').textContent,'00:01:30','time left has its own column, as hh:mm:ss');
   assert.equal(big.querySelector('.speed').textContent,'속도 확인 중','speed has its own column');
   assert.match(big.querySelector('time').textContent,/^\d{2}:\d{2}$/,'times are 24-hour');
-  const head=window.document.querySelector('.dl-head');assert.ok(head&&!head.hidden);assert.equal(head.querySelectorAll('.col-grip').length,5,'each column can be resized');
+  const head=window.document.querySelector('.dl-head');assert.ok(head&&!head.hidden);assert.equal(head.querySelectorAll('.col-grip').length,6,'each column can be resized');
   const buttons=[...big.querySelectorAll('.row-actions button')];assert.deepEqual(buttons.map(b=>b.getAttribute('aria-label')),['일시정지','취소']);
   assert.ok(buttons.every(b=>b.querySelector('svg')&&b.textContent.trim()===''),'pause and cancel are icon-only buttons');
-  const unknown=rows.find(r=>r.dataset.id==='8');assert.match(unknown.querySelector('.source').textContent,/5\.00 MB 받음 \(전체 크기 모름\)/);
+  const unknown=rows.find(r=>r.dataset.id==='8');assert.match(unknown.querySelector('.size').textContent,/5\.00 MB 받음 \(전체 크기 모름\)/);
   assert.ok(!window.document.body.textContent.includes('받는 중'));
  }finally{await window.happyDOM.close();}
 });

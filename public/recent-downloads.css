@@ -58,11 +58,11 @@ footer button{font-size:11px!important;font-weight:550!important;padding:4px 9px
 .row-remove-menu button.danger{color:var(--be-danger,#f87171)}
 
 /* 칸 너비(--c-*)는 제목 줄에서 끌어 바꿔요. 이름 칸이 남는 자리를 써요. 버튼 칸은 아이콘 두 개 너비로 고정이라 줄마다 칸이 맞아요. */
-#list{--c-act:58px;--grid:minmax(70px,1fr) minmax(24px,var(--c-info)) minmax(24px,var(--c-speed)) minmax(24px,var(--c-left)) minmax(24px,var(--c-state)) minmax(24px,var(--c-time)) var(--c-act)}
-#list.calm{--grid:minmax(70px,1fr) minmax(24px,var(--c-info)) minmax(24px,var(--c-state)) minmax(24px,var(--c-time)) var(--c-act)}
+#list{--c-act:58px;--grid:minmax(70px,1fr) minmax(24px,var(--c-host)) minmax(24px,var(--c-size)) minmax(24px,var(--c-speed)) minmax(24px,var(--c-left)) minmax(24px,var(--c-state)) minmax(24px,var(--c-time)) var(--c-act)}
+#list.calm{--grid:minmax(70px,1fr) minmax(24px,var(--c-host)) minmax(24px,var(--c-size)) minmax(24px,var(--c-state)) minmax(24px,var(--c-time)) var(--c-act)}
 #list.calm .speed,#list.calm .left{display:none}
 .download-row.held{--c-act:max-content}
-.speed,.left{min-width:0;font-size:11px;color:var(--be-text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
+.size,.speed,.left{min-width:0;font-size:11px;color:var(--be-text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
 .meta>span{text-align:center}
 .row-spacer{flex:0 0 26px;width:26px}
 .dl-head{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:9px;padding:3px 10px;margin:0 0 2px;background:var(--be-glass-strong);border-radius:8px;font-size:10px;color:var(--be-muted);user-select:none}
@@ -75,9 +75,9 @@ footer button{font-size:11px!important;font-weight:550!important;padding:4px 9px
 .col-grip:hover::after,.dl-head.resizing .col-grip::after{background:var(--be-accent);width:2px}
 .dl-head .download-info>span:has(.col-grip){overflow:visible}
 /* 좁은 창에서 받는 중인 파일이 있으면: 이름은 윗줄, 용량·속도·남은 시간·상태·시간은 아랫줄 칸에 맞춰 보여요. */
-@media(max-width:620px){#list:not(.calm){--grid:minmax(min(96px,var(--c-info)),var(--c-info)) minmax(24px,var(--c-speed)) minmax(24px,var(--c-left)) minmax(24px,var(--c-state)) minmax(24px,var(--c-time)) var(--c-act)}#list:not(.calm) .download-info{row-gap:1px}#list:not(.calm) .download-row .filename{grid-column:1/-2;grid-row:1}#list:not(.calm) .download-row .row-actions{grid-column:-2;grid-row:1/3}#list:not(.calm) .head-name{display:none}}
-@media(max-width:440px){#list .download-row .filename,#list .download-row .row-actions{grid-column:auto;grid-row:auto}#list .head-name{display:block}#list,#list.calm{--grid:minmax(50px,1fr) minmax(24px,var(--c-state)) minmax(24px,var(--c-time)) var(--c-act)}.source,.speed,.left,.head-info,.head-speed,.head-left{display:none}.head-tail{flex-basis:59px}}
+@media(max-width:620px){#list:not(.calm){--grid:minmax(24px,var(--c-host)) minmax(min(96px,var(--c-size)),var(--c-size)) minmax(24px,var(--c-speed)) minmax(24px,var(--c-left)) minmax(24px,var(--c-state)) minmax(24px,var(--c-time)) var(--c-act)}#list:not(.calm) .download-info{row-gap:1px}#list:not(.calm) .download-row .filename{grid-column:1/-2;grid-row:1}#list:not(.calm) .download-row .row-actions{grid-column:-2;grid-row:1/3}#list:not(.calm) .head-name{display:none}}
+@media(max-width:440px){#list:not(.calm) .download-row .filename,#list:not(.calm) .download-row .row-actions{grid-column:auto;grid-row:auto}#list:not(.calm) .head-name{display:block}#list,#list.calm,#list:not(.calm){--grid:minmax(50px,1fr) minmax(24px,var(--c-size)) minmax(24px,var(--c-state)) var(--c-act)}.meta time,.head-time{display:none}.source,.speed,.left,.head-host,.head-speed,.head-left{display:none}.head-tail{flex-basis:59px}}
 /* 아주 좁은 창은 시간도 빼고 이름·상태·버튼만 보여요. */
-@media(max-width:380px){#list,#list.calm{--grid:minmax(50px,1fr) minmax(24px,var(--c-state)) var(--c-act)}.meta time,.head-time{display:none}}
+@media(max-width:380px){#list,#list.calm,#list:not(.calm){--grid:minmax(50px,1fr) minmax(24px,var(--c-state)) var(--c-act)}.size,.head-size{display:none}}
 /* 칸 글자는 가운데 정렬(이름 칸만 왼쪽). */
-.download-row .source,.speed,.left,.meta>span,.meta time,.dl-head .head-cell{text-align:center}
+.download-row .source,.size,.speed,.left,.meta>span,.meta time,.dl-head .head-cell{text-align:center}
