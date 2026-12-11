@@ -12,7 +12,7 @@ test('download list shows real file icons, missing-file state, search and native
  }finally{await window.happyDOM.close();}
 });
 
-test('a running download shows received / total size, speed and time left instead of just "받는 중"',async()=>{
+test('a running download shows size and speed in separate columns, with icon-only pause/cancel',async()=>{
  const window=new Window({url:'https://extension.invalid/recent-downloads.html'});
  try{
   window.document.write(readFileSync(new URL('../../../../public/recent-downloads.html',import.meta.url),'utf8').replace(/<script[^>]*>.*?<\/script>/gs,''));
@@ -23,7 +23,10 @@ test('a running download shows received / total size, speed and time left instea
   window.eval(readFileSync(new URL('../../../../public/recent-downloads.js',import.meta.url),'utf8'));await new Promise(resolve=>setImmediate(resolve));
   const rows=[...window.document.querySelectorAll('.download-row.active')];assert.equal(rows.length,2);
   const big=rows.find(r=>r.dataset.id==='7');assert.equal(big.querySelector('.meta>span').textContent,'33%');
-  assert.match(big.querySelector('.source').textContent,/^100\.00 MB \/ 300\.00 MB · 1분 30초 남음$/);
+  assert.equal(big.querySelector('.source').textContent,'100.00 MB / 300.00 MB','size has its own column');
+  assert.equal(big.querySelector('.rate').textContent,'1분 30초 남음','speed and time left have their own column');
+  const buttons=[...big.querySelectorAll('.row-actions button')];assert.deepEqual(buttons.map(b=>b.getAttribute('aria-label')),['일시정지','취소']);
+  assert.ok(buttons.every(b=>b.querySelector('svg')&&b.textContent.trim()===''),'pause and cancel are icon-only buttons');
   const unknown=rows.find(r=>r.dataset.id==='8');assert.match(unknown.querySelector('.source').textContent,/5\.00 MB 받음 \(전체 크기 모름\)/);
   assert.ok(!window.document.body.textContent.includes('받는 중'));
  }finally{await window.happyDOM.close();}
