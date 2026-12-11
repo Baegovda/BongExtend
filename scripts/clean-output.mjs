@@ -8,7 +8,7 @@ if (!existsSync(root)) process.exit(0);
 const version = JSON.parse(readFileSync("package.json", "utf8")).version;
 let removed = 0;
 for (const name of readdirSync(root)) {
-    const keep = name.startsWith("chrome-mv3") || name.startsWith("firefox-")
+    const keep = name.startsWith("chrome-mv3") || name.startsWith("firefox-") || name === ".stage"
         || (name.endsWith(".zip") && name.includes(`-${version}-`));
     if (keep) continue;
     try { rmSync(join(root, name), {recursive: true, force: true}); removed += 1; } catch { /* 열려 있으면 다음에 지워요 */ }

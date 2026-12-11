@@ -24,6 +24,9 @@ export const staticModuleFiles = () => Object.entries(STATIC_MODULES).flatMap(([
 
 export default defineConfig({
     srcDir: "src",
+    // BONG_STAGE=1(bun run build): 크롬이 지금 쓰는 .output/chrome-mv3 를 비우지 않도록 .output/.stage 에 먼저 만들고,
+    // scripts/sync-output.mjs 가 바뀐 파일만 옮겨요. 폴더가 잠깐 비면 크롬이 서비스 워커를 못 띄워 오류 목록이 쌓였어요.
+    ...(process.env.BONG_STAGE ? {outDir: ".output/.stage"} : {}),
     // 기본 정규식 스캐너는 `(ip) =>` 같은 화살표 함수 매개변수를 utils/ip.ts 자동 import로 본다.
     // ipIsp.ts → ip.ts → ipIsp.ts 순환이 생기고, 배경 스크립트는 검증 함수가 생기기 전에 표를 읽어 바로 죽는다.
     imports: {

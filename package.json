@@ -1,7 +1,7 @@
 {
     "displayName": "BongExtend",
     "name": "bongextend",
-    "version": "1.2.212",
+    "version": "1.2.213",
     "description": "치지직·디시인사이드 개선, Gemini 번역, 다크 모드, 다운로드 관리 기능을 담은 크롬 확장 프로그램",
     "homepage": "https://github.com/Baegovda/BongExtend",
     "repository": {
@@ -16,7 +16,7 @@
     "scripts": {
         "dev": "node scripts/fetch-fx-icons.mjs && wxt",
         "dev:firefox": "node scripts/fetch-fx-icons.mjs && wxt -b firefox",
-        "build": "node scripts/clean-output.mjs && node scripts/fetch-fx-icons.mjs && wxt build",
+        "build": "node scripts/clean-output.mjs && node scripts/fetch-fx-icons.mjs && node scripts/build-staged.mjs",
         "zip": "node scripts/clean-output.mjs && node scripts/fetch-fx-icons.mjs && wxt zip",
         "test": "bun run test:dc && bun run test:js && bun run test:types",
         "postinstall": "wxt prepare",
