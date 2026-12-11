@@ -1,5 +1,6 @@
 (function pageTranslatorContent() {
   'use strict';
+  const bongSafeSend = (message) => { try { const sent = chrome.runtime?.id ? chrome.runtime.sendMessage(message) : null; return sent && typeof sent.then === 'function' ? sent : Promise.reject(new Error('extension context unavailable')); } catch (error) { return Promise.reject(error); } };
 
   const HOST_ID = 'page-translator-root';
   const STYLE_ID = 'page-translator-motion';
@@ -2260,7 +2261,7 @@
     }
     if (topFrame) {
       window.addEventListener('pagehide', () => {
-        chrome.runtime.sendMessage({ type: 'CLEAR_BADGE' }).catch(() => {});
+        bongSafeSend({ type: 'CLEAR_BADGE' }).catch(() => {});
       });
     }
     ns.session = session;
@@ -2294,7 +2295,7 @@
         session.setPrefs(message.prefs || {});
       }
     });
-    chrome.runtime.sendMessage({ type: 'GET_PREFS' }).then((prefs) => {
+    bongSafeSend({ type: 'GET_PREFS' }).then((prefs) => {
       if (prefs) session.setPrefs(prefs);
     }).catch(() => {});
   }

@@ -1,6 +1,7 @@
 // 치지직 라이브·다시보기 자동 넓은 화면
 (() => {
   'use strict';
+  const bongSafeSend = (message) => { try { const sent = chrome.runtime?.id ? chrome.runtime.sendMessage(message) : null; return sent && typeof sent.then === 'function' ? sent : Promise.reject(new Error('extension context unavailable')); } catch (error) { return Promise.reject(error); } };
   if (window.top !== window) return;
   const D = globalThis.BongWide;
   const RETRY_MS = 1200;
@@ -144,7 +145,7 @@
       else if (response?.status === 'unavailable' && !response.error && unavailableCount++ < MAX_UNAVAILABLE) { reportAttempts = Math.max(0, reportAttempts - 1); retryAt = Date.now() + 5000; }
       else retryAt = Date.now() + Math.min(RETRY_MS * reportAttempts, 5000);
     };
-    void chrome.runtime.sendMessage({type:'BONG_CHZZK_WIDE_FULLSCREEN', wide, detail:detail(button)}).then(complete, () => complete(null));
+    void bongSafeSend({type:'BONG_CHZZK_WIDE_FULLSCREEN', wide, detail:detail(button)}).then(complete, () => complete(null));
   }
   // 사용자가 넓은 화면 버튼을 직접 누르거나 단축키(t)를 눌렀을 때: 화면이 바뀌는 걸 기다리지 않고 곧바로 다시 확인해요.
   const userToggled = () => { setTimeout(() => checkWide(), 150); setTimeout(() => checkWide(), 700); };
@@ -157,7 +158,7 @@
   document.addEventListener('visibilitychange', () => {if (!document.hidden) checkWide(true);});
   window.addEventListener('pageshow', () => checkWide(true));
   window.addEventListener('pagehide', () => {
-    void chrome.runtime.sendMessage({type:'BONG_CHZZK_WIDE_FULLSCREEN', wide:false}).catch(() => {});
+    void bongSafeSend({type:'BONG_CHZZK_WIDE_FULLSCREEN', wide:false}).catch(() => {});
   });
 
   let lastPath = location.pathname;

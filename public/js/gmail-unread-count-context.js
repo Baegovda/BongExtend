@@ -55,7 +55,7 @@
         const imageUrl=header?.querySelector('img')?.src;
         if(!email || !imageUrl || lastProfile===email+'|'+imageUrl)return;
         try{const url=new URL(imageUrl);if(!/(^|\.)googleusercontent\.com$/.test(url.hostname))return;}catch{return;}
-        lastProfile=email+'|'+imageUrl;void chrome.runtime.sendMessage({command:'BongExtendSaveSessionProfile',params:{email,imageUrl}}).catch(()=>{});
+        lastProfile=email+'|'+imageUrl;void Promise.resolve(chrome.runtime?.id?chrome.runtime.sendMessage({command:'BongExtendSaveSessionProfile',params:{email,imageUrl}}):null).catch(()=>{});
     }
     let debounceTimeout;
 

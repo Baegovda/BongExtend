@@ -2091,7 +2091,7 @@ function initPaperElement($nodes, params = {}) {
                     value = element.checked;
                 }
 
-                let storagePromise;
+                let storagePromise = Promise.resolve();
                 
                 if (key) {
                     storagePromise = setStorage(element, {event:event, key:key, value:value});
@@ -2840,7 +2840,7 @@ async function fetchWrapper(url, options) {
         return await fetch(url, options);
     } catch (error) {
         if (await isOnline()) {
-            console.error("Fetch error: " + error);
+            console.warn("Fetch error: " + error);
             let customError;
             const GOOGLE_MAIL_DOMAIN = "mail.google.com";
             if (!await hasGmailHostPermission() && ((typeof url === "string" && url.includes(GOOGLE_MAIL_DOMAIN)) || (url instanceof URL && url.hostname === GOOGLE_MAIL_DOMAIN))) {

@@ -111,7 +111,7 @@ export default defineConfig({
         ],
         optional_permissions: [
             "webRequest", "clipboardRead", "downloads.open",
-            "identity", "cookies", "gcm", "system.display"
+            "identity", "gcm", "system.display"
         ],
         content_scripts: [
             {

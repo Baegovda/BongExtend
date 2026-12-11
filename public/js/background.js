@@ -2834,7 +2834,7 @@ async function initMailAccount(params) {
     } catch (error) {
         // do nothing continue to next then below
         if (!DetectClient.isFirefox()) {
-            console.error("Error fetching Gmail settings: " + error);
+            console.info("Gmail settings not fetched (not signed in or offline): " + error);
         }
     }
 
@@ -3569,7 +3569,7 @@ function markAllAsX(account, action, closeWindow) {
 			if (index+1 <= MAX_EMAILS_TO_ACTION) {
 				const promise = new Promise((resolve, reject) => {
 					setTimeout(() => {
-						let markAsPromise;
+						let markAsPromise = Promise.resolve();
 						if (action == "archive") {
 							markAsPromise = mail.archive({instantlyUpdatedCount:true});
 						} else if (action == "markAsRead") {
