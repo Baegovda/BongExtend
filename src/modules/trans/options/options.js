@@ -4,7 +4,10 @@ import {
   formatBytes,
 } from '../lib/cache-policy.js';
 import { MESSAGES } from '../lib/messages.js';
+import { CLAUDE_ORIGIN } from '../lib/claude.js';
 import {
+  CLAUDE_MODELS,
+  DEFAULT_CLAUDE_MODEL,
   LANGUAGES,
   STORAGE_KEY,
   isValidModelId,
@@ -18,6 +21,13 @@ const showKey = document.querySelector('#showKey');
 const deeplKey = document.querySelector('#deeplKey');
 const deeplBox = document.querySelector('#deeplBox');
 const geminiBox = document.querySelector('#geminiBox');
+const claudeBox = document.querySelector('#claudeBox');
+const claudeKey = document.querySelector('#claudeKey');
+const showClaudeKey = document.querySelector('#showClaudeKey');
+const claudeModelChoice = document.querySelector('#claudeModelChoice');
+const claudeModelHint = document.querySelector('#claudeModelHint');
+const claudeCustomField = document.querySelector('#claudeCustomField');
+const claudeCustomModel = document.querySelector('#claudeCustomModel');
 const modelDetails = document.querySelector('#modelDetails');
 const customModel = document.querySelector('#customModel');
 const customFallback = document.querySelector('#customFallback');
@@ -53,6 +63,7 @@ for (const item of LANGUAGES) {
   option.textContent = `${item.native} · ${item.english}`;
   language.appendChild(option);
 }
+addOptions(claudeModelChoice, [...CLAUDE_MODELS, { id: 'custom', label: '직접 입력' }], 'id');
 addOptions(cacheMaxAgeDays, CACHE_AGE_CHOICES, 'days');
 addOptions(cacheMaxBytes, CACHE_SIZE_CHOICES, 'bytes');
 
@@ -78,10 +89,32 @@ function selectedProvider() {
 }
 
 function syncProvider() {
-  const deepl = selectedProvider() === 'deepl';
-  deeplBox.hidden = !deepl;
-  geminiBox.hidden = deepl;
-  modelDetails.hidden = deepl;
+  const provider = selectedProvider();
+  deeplBox.hidden = provider !== 'deepl';
+  claudeBox.hidden = provider !== 'claude';
+  geminiBox.hidden = provider !== 'gemini';
+  modelDetails.hidden = provider !== 'gemini';
+}
+
+function syncClaudeModel() {
+  const choice = claudeModelChoice.value;
+  const custom = choice === 'custom';
+  claudeCustomField.hidden = !custom;
+  claudeCustomField.style.display = custom ? '' : 'none'; // .field 의 display 가 hidden 속성을 덮어써요.
+  claudeCustomModel.required = custom && selectedProvider() === 'claude';
+  claudeModelHint.textContent = custom
+    ? 'Anthropic 모델 이름을 그대로 적어 주세요. 예: claude-haiku-5-5'
+    : (CLAUDE_MODELS.find((model) => model.id === choice)?.hint || '');
+}
+
+// Claude 서버에 접근하는 권한도 저장할 때(사용자가 누른 순간) 한 번만 물어봐요.
+async function ensureClaudeAccess() {
+  try {
+    if (await chrome.permissions.contains({ origins: [CLAUDE_ORIGIN] })) return true;
+    return await chrome.permissions.request({ origins: [CLAUDE_ORIGIN] });
+  } catch {
+    return false;
+  }
 }
 
 // DeepL 서버에 접근하는 권한은 저장할 때(사용자가 누른 순간) 한 번만 물어봐요.
@@ -108,6 +141,9 @@ function draftSettings() {
   return normalizeSettings({
     provider: selectedProvider(),
     deeplKey: deeplKey.value,
+    claudeKey: claudeKey.value,
+    claudeModelChoice: claudeModelChoice.value,
+    claudeCustomModel: claudeCustomModel.value,
     apiKey: apiKey.value,
     modelChoice: selectedModel(),
     customModel: customModel.value,
@@ -144,6 +180,9 @@ async function refreshCacheStats() {
 function fill(settings) {
   apiKey.value = settings.apiKey;
   deeplKey.value = settings.deeplKey;
+  claudeKey.value = settings.claudeKey;
+  claudeModelChoice.value = settings.claudeModelChoice || DEFAULT_CLAUDE_MODEL;
+  claudeCustomModel.value = settings.claudeCustomModel;
   const providerRadio = form.querySelector(`input[name="provider"][value="${settings.provider}"]`);
   if (providerRadio) providerRadio.checked = true;
   customModel.value = settings.customModel;
@@ -159,12 +198,13 @@ function fill(settings) {
   if (fallback) fallback.checked = true;
   syncCustomFields();
   syncProvider();
+  syncClaudeModel();
 }
 
 function formatKeyCheck(result) {
   const lines = [result.message || '키를 확인하지 못했어요.'];
   const availability = result.presetAvailability || {};
-  if (selectedProvider() === 'deepl') return lines[0];
+  if (selectedProvider() !== 'gemini') return lines[0];
   const showList = result.code === 'VALID' || result.code === 'OVERLOADED' || result.code === 'MODEL_NOT_FOUND';
   if (showList) {
     lines.push('이 키의 모델 목록:');
@@ -183,8 +223,20 @@ function keyCheckKind(code) {
 
 form.addEventListener('change', (event) => {
   if (event.target?.name === 'modelChoice' || event.target?.name === 'fallbackChoice') syncCustomFields();
-  if (event.target?.name === 'provider') syncProvider();
+  if (event.target?.name === 'provider') { syncProvider(); syncClaudeModel(); }
+  if (event.target === claudeModelChoice) syncClaudeModel();
 });
+
+showClaudeKey.addEventListener('change', () => {
+  claudeKey.type = showClaudeKey.checked ? 'text' : 'password';
+});
+
+function claudeModelOk(next) {
+  if (next.claudeModelChoice !== 'custom' || isValidModelId(next.claudeCustomModel)) return true;
+  setStatus(MESSAGES.NO_MODEL, 'error');
+  claudeCustomModel.focus();
+  return false;
+}
 
 showKey.addEventListener('change', () => {
   apiKey.type = showKey.checked ? 'text' : 'password';
@@ -202,6 +254,18 @@ form.addEventListener('submit', async (event) => {
     await refreshCacheStats();
     if (next.deeplKey) setStatus('저장했어요. 이제 DeepL로 번역해요.', 'ok');
     else setStatus(`저장했어요. ${'DeepL API 키가 없어요. 키를 넣어 주세요.'}`, 'error');
+    return;
+  }
+  if (next.provider === 'claude') {
+    if (!claudeModelOk(next)) return;
+    if (next.claudeKey && !(await ensureClaudeAccess())) {
+      setStatus('Claude 서버 접근을 허용하지 않으면 Claude 번역을 쓸 수 없어요. 저장은 했어요.', 'error');
+    }
+    await saveSettings(next);
+    fill(next);
+    await refreshCacheStats();
+    if (next.claudeKey) setStatus('저장했어요. 이제 Claude로 번역해요.', 'ok');
+    else setStatus('저장했어요. Claude API 키가 없어요. 키를 넣어 주세요.', 'error');
     return;
   }
   if (next.modelChoice === 'custom' && !isValidModelId(next.customModel.replace(/^models\//, ''))) {
@@ -225,11 +289,15 @@ checkKeyButton.addEventListener('click', async () => {
   if (next.provider === 'deepl') {
     if (!next.deeplKey) { setStatus('DeepL API 키가 없어요. 키를 넣어 주세요.', 'error'); return; }
     if (!(await ensureDeeplAccess(next.deeplKey))) { setStatus('DeepL 서버 접근을 허용해 주세요.', 'error'); return; }
+  } else if (next.provider === 'claude') {
+    if (!next.claudeKey) { setStatus('Claude API 키가 없어요. 키를 넣어 주세요.', 'error'); return; }
+    if (!claudeModelOk(next)) return;
+    if (!(await ensureClaudeAccess())) { setStatus('Claude 서버 접근을 허용해 주세요.', 'error'); return; }
   } else if (!next.apiKey) {
     setStatus(MESSAGES.NO_API_KEY, 'error');
     return;
   }
-  if (next.modelChoice === 'custom' && !isValidModelId(next.customModel.replace(/^models\//, ''))) {
+  if (next.provider === 'gemini' && next.modelChoice === 'custom' && !isValidModelId(next.customModel.replace(/^models\//, ''))) {
     setStatus(MESSAGES.NO_MODEL, 'error');
     customModel.focus();
     return;

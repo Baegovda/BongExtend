@@ -66,7 +66,7 @@ export default defineConfig({
         },
         commands: {
             "toggle-translation": {
-                suggested_key: {default: "Ctrl+Shift+Y"},
+                suggested_key: {default: "Alt+Q"},
                 description: "현재 페이지 번역 켜기/끄기"
             }
         },

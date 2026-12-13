@@ -1,3 +1,4 @@
+import { checkClaudeKey, translateWithClaude } from './lib/claude.js';
 import { paintToolbarBadge } from '../toolbar-badge.js';
 import { createIdbCache } from './lib/cache.js';
 import { checkApiKey, translateWithGemini } from './lib/gemini.js';
@@ -74,7 +75,11 @@ async function setSiteAlways(tabId, enabled) {
 
 const translator = createTranslator({
   persistentCache,
-  translateFn: (texts, settings) => (settings.provider === 'deepl' ? translateWithDeepl(texts, settings) : translateWithGemini(texts, settings)),
+  translateFn: (texts, settings) => {
+    if (settings.provider === 'deepl') return translateWithDeepl(texts, settings);
+    if (settings.provider === 'claude') return translateWithClaude(texts, settings);
+    return translateWithGemini(texts, settings);
+  },
   loadSettings,
 });
 
@@ -332,6 +337,11 @@ function fromExtensionPage(sender) {
 async function checkKeyMessage(message) {
   const draft = normalizeSettings(message.settings || await loadSettings());
   if (draft.provider === 'deepl') return { ok: true, ...(await checkDeeplKey(draft.deeplKey)) };
+  if (draft.provider === 'claude') {
+    let claudeModel = '';
+    try { claudeModel = resolveModel(draft); } catch (error) { return { ok: true, code: 'NO_MODEL', message: error.message || MESSAGES.NO_MODEL, models: [] }; }
+    return { ok: true, ...(await checkClaudeKey(draft.claudeKey, claudeModel)) };
+  }
   let model = '';
   try {
     model = resolveModel(draft);

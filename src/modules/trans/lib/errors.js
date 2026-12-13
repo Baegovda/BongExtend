@@ -5,5 +5,6 @@ export class GeminiError extends Error {
     this.code = code;
     this.status = extra.status || 0;
     this.retryAfterMs = extra.retryAfterMs ?? null;
+    this.refused = extra.refused === true;
   }
 }
