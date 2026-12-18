@@ -1804,12 +1804,13 @@ test('several translation batches are in flight at once (big pages are no longer
   // 100 distinct visible lines -> at least 5 batches of 24.
   for (let i = 0; i < 100; i += 1) root.append(element('p', {}, [`官方旗舰店 新款商品 ${i}`]));
   let active = 0, peak = 0, calls = 0;
+  const sizes = [];
   const session = api.createSession({
     root, walkRoot: root, enableBanner: false, prefersReducedMotion: true,
     IntersectionObserver: class { constructor(cb) { this.cb = cb; } observe() {} unobserve() {} disconnect() {} },
     MutationObserver: class { observe() {} disconnect() {} },
     sendBatch: async (texts) => {
-      calls += 1; active += 1; peak = Math.max(peak, active);
+      calls += 1; active += 1; peak = Math.max(peak, active); sizes.push(texts.length);
       await new Promise((resolve) => setTimeout(resolve, 20));
       active -= 1;
       return { ok: true, translations: texts.map((text) => `번역 ${text.split(' ').pop()}`) };
@@ -1818,7 +1819,10 @@ test('several translation batches are in flight at once (big pages are no longer
   session.start();
   await session.whenIdle();
   assert.ok(calls >= 5, `batches: ${calls}`);
-  assert.equal(peak, 3, `three batches run together (peak ${peak})`);
+  // 첫 화면은 6줄짜리 작은 묶음 5개를 한꺼번에 보내 빨리 바꾸고, 그다음부터는 24줄 묶음을 3개까지 보내요.
+  assert.deepEqual(sizes.slice(0, 5), [6, 6, 6, 6, 6]);
+  assert.equal(sizes[5], 24);
+  assert.equal(peak, 5, `the first five small batches run together (peak ${peak})`);
   assert.equal(root.childNodes[0].childNodes[0].nodeValue, '번역 0');
   assert.equal(root.childNodes[99].childNodes[0].nodeValue, '번역 99');
 });
@@ -1842,10 +1846,10 @@ test('a failed batch stops new batches but keeps the ones already sent', async (
   });
   session.start();
   await session.whenIdle();
-  assert.equal(calls, 3, 'no new batch after the failure');
+  assert.equal(calls, 5, 'no new batch after the failure');
   assert.equal(session.getStatus().error, 'Gemini API 속도 제한(429)이에요.');
   const translated = root.childNodes.filter((p) => p.childNodes[0].nodeValue === '번역됨').length;
-  assert.equal(translated, 48, 'the two batches already sent are applied');
+  assert.equal(translated, 24, 'the four small batches already sent are applied');
 });
 
 test('a sentence that comes back (rotating banner) is swapped without a second prism', async () => {

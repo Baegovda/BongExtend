@@ -90,6 +90,9 @@ export function claudeRequestBody(texts, model, targetLanguage) {
     output_config: { effort: 'low', format: { type: 'json_schema', schema: RESULT_SCHEMA } },
     messages: [{ role: 'user', content: buildPrompt(texts, languageLabel(targetLanguage)) }],
   };
+  // 생각 단계를 끌 수 있는 모델은 꺼서 첫 글자가 더 빨리 나오게 해요(Opus 5.5는 끌 수 없어 effort low만 써요).
+  if (model === 'claude-haiku-5-5') body.thinking = { type: 'disabled' };
+  else if (model === 'claude-sonnet-5-5') body.thinking = { type: 'between_tools' };
   if (SERVER_FALLBACK_MODELS.has(model)) body.fallbacks = 'default';
   return body;
 }

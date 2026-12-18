@@ -24,6 +24,9 @@ test("request uses JSON output, low effort, and server fallback only where suppo
     assert.equal(opus.fallbacks, "default");
     assert.equal("temperature" in opus, false);
     assert.equal(claudeRequestBody(["a"], "claude-haiku-5-5", "ko").fallbacks, undefined);
+    assert.deepEqual(claudeRequestBody(["a"], "claude-haiku-5-5", "ko").thinking, {type: "disabled"});
+    assert.deepEqual(claudeRequestBody(["a"], "claude-sonnet-5-5", "ko").thinking, {type: "between_tools"});
+    assert.equal(opus.thinking, undefined);
 });
 
 test("translates through the Messages API with browser headers", async () => {

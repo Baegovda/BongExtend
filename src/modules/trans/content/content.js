@@ -66,6 +66,9 @@
     '}',
   ].join('');
   const MAX_ITEMS = 24;
+  // 번역을 켠 직후 첫 몇 묶음은 작게(6줄) 나눠 한꺼번에 보내요. AI가 짧은 답을 빨리 끝내서 첫 화면이 바로 바뀌어요.
+  const FIRST_ITEMS = 6;
+  const FIRST_BATCHES = 5;
   const MAX_CHARS = 4000;
   const SKIP_TAGS = new Set([
     'SCRIPT', 'STYLE', 'NOSCRIPT', 'CODE', 'PRE', 'TEXTAREA', 'INPUT', 'SELECT',
@@ -380,6 +383,7 @@
     let prioritizeCursor = Boolean(options.prioritizeCursor);
     let revealAnimation = options.revealAnimation !== false;
     const maxInflight = Math.max(1, Math.min(6, Number(options.maxInflight) || MAX_INFLIGHT));
+    let quickBatches = 0;
     let targetLanguage = typeof options.targetLanguage === 'string' && options.targetLanguage ? options.targetLanguage : 'ko';
 
     const queue = [];
@@ -1889,15 +1893,17 @@
       if (prioritizeCursor) sortQueue();
       const batch = [];
       let chars = 0;
+      const limit = quickBatches > 0 ? FIRST_ITEMS : MAX_ITEMS;
       while (queue.length) {
         const size = queue[0].core.length;
-        if (batch.length >= MAX_ITEMS) break;
+        if (batch.length >= limit) break;
         if (batch.length > 0 && chars + size > MAX_CHARS) break;
         const item = queue.shift();
         batch.push(item);
         chars += size;
         if (size > MAX_CHARS) break;
       }
+      if (batch.length && quickBatches > 0) quickBatches -= 1;
       return batch;
     }
 
@@ -1998,7 +2004,7 @@
         const running = new Set();
         let order = Promise.resolve();
         while (started && enabled && !pausedForError && (queue.length || running.size)) {
-          while (queue.length && running.size < maxInflight && started && enabled && !pausedForError) {
+          while (queue.length && running.size < (quickBatches > 0 ? Math.max(maxInflight, FIRST_BATCHES) : maxInflight) && started && enabled && !pausedForError) {
             if (nowMs() - sliceStart > 8) {
               await new Promise(resolve => setTimer(resolve, 0));
               sliceStart = nowMs();
@@ -2030,6 +2036,7 @@
       const first = !started;
       // 번역을 다시 켜면 효과도 처음처럼 다시 보여줘요.
       revealedOriginals.clear();
+      quickBatches = FIRST_BATCHES;
       started = true;
       enabled = true;
       pausedForError = false;
@@ -2066,6 +2073,7 @@
           return getStatus();
         }
         const wasOff = !enabled || showOriginal;
+        if (wasOff) quickBatches = FIRST_BATCHES;
         enabled = true;
         showOriginal = false;
         pausedForError = false;
