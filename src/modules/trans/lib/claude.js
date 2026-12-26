@@ -1,6 +1,7 @@
 import { GeminiError } from './errors.js';
 import { buildPrompt, parseTranslations, sanitizeTranslation } from './prompt.js';
 import { languageLabel } from './settings.js';
+import { isUntranslatedProse } from './translation-quality.js';
 
 // Claude(Anthropic) API 번역. 사용자의 API 키로 api.anthropic.com 의 Messages API 를 직접 불러요.
 // 권한은 DeepL 처럼 설정에서 저장할 때 https://api.anthropic.com/* 하나만 물어봐요.
@@ -88,7 +89,7 @@ export function claudeRequestBody(texts, model, targetLanguage, plain = false) {
     max_tokens: 16000,
     // 번역은 짧고 단순한 일이라 생각을 가장 적게(effort low) 해요. 결과는 JSON 형식으로 받아요.
     output_config: { effort: 'low', format: { type: 'json_schema', schema: resultSchema(texts.length) } },
-    messages: [{ role: 'user', content: `${buildPrompt(texts, languageLabel(targetLanguage))}\nInstead of an array, return a JSON object whose keys are the input indexes "0" to "${texts.length - 1}", each mapped to the translation of that string.` }],
+    messages: [{ role: 'user', content: buildPrompt(texts, languageLabel(targetLanguage), true) }],
   };
   // 생각 단계를 끌 수 있는 모델은 꺼서 첫 글자가 더 빨리 나오게 해요(Opus 5.5는 끌 수 없어 effort low만 써요).
   // 서버가 번호 형식을 거부하면(400 schema) 형식 강제 없이 배열로 받는 예전 방식으로 한 번 더 보내요.
@@ -158,6 +159,10 @@ async function postOnce(texts, key, model, targetLanguage, deps, plain = false) 
   try {
     parsed = indexedTranslations(text, texts.length) || parseTranslations(text, texts.length);
   } catch {
+    throw new GeminiError('BAD_RESPONSE', CLAUDE_MESSAGES.BAD_RESPONSE);
+  }
+  // 문장이 원문 언어 그대로 돌아왔으면 줄이 밀렸다는 신호예요. 틀린 결과를 저장하지 않고 나눠서 다시 물어봐요.
+  if (texts.length > 1 && parsed.some((item) => isUntranslatedProse(item, targetLanguage))) {
     throw new GeminiError('BAD_RESPONSE', CLAUDE_MESSAGES.BAD_RESPONSE);
   }
   return { translations: parsed.map((item, index) => sanitizeTranslation(texts[index], item)), model: String(payload?.model || model) };

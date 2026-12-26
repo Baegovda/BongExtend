@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {checkClaudeKey, claudeRequestBody, classifyClaudeError, translateWithClaude} from "../lib/claude.js";
+import {isUntranslatedProse} from "../lib/translation-quality.js";
 import {normalizeSettings, resolveModel} from "../lib/settings.js";
 
 const reply = (status, body) => ({ok: status >= 200 && status < 300, status, headers: {get: () => null}, json: async () => body});
@@ -72,7 +73,8 @@ test("the numbered schema fixes the line count and nested bad batches keep split
     const body = claudeRequestBody(["a", "b", "c"], "claude-haiku-5-5", "ko");
     assert.deepEqual(body.output_config.format.schema.required, ["0", "1", "2"]);
     assert.equal(body.output_config.format.schema.additionalProperties, false);
-    assert.match(body.messages[0].content, /"0" to "2"/);
+    // 보내는 글에도 같은 번호가 있어야 줄이 밀리지 않아요.
+    assert.ok(body.messages[0].content.includes('{"0":"a","1":"b","2":"c"}'));
     const ok = await translateWithClaude(["a", "b"], {claudeKey: "k", model: "claude-haiku-5-5"}, {fetchImpl: async () => textReply('{"0":"가","1":"나"}')});
     assert.deepEqual(ok.translations, ["가", "나"]);
     // 4줄 → 2+2 → 첫 2줄이 또 틀리면 1+1까지 나눠요.
@@ -88,4 +90,20 @@ test("a schema the server rejects falls back to the plain array request", async 
     assert.deepEqual(out.translations, ["가", "나"]);
     assert.ok(bodies[0].output_config.format);
     assert.equal(bodies[1].output_config.format, undefined);
+});
+
+test("a shifted answer (a sentence left in English) is asked again in smaller pieces, not stored", async () => {
+    const texts = ["+125% Critical damage rating.", "Each of these buffs has a 10 seconds duration."];
+    const seq = [
+        textReply(JSON.stringify({0: texts[1], 1: "이 버프는 10초 동안 지속돼요."})),
+        textReply(JSON.stringify({0: "치명타 피해 등급 +125%."})),
+        textReply(JSON.stringify({0: "이 버프는 10초 동안 지속돼요."})),
+    ];
+    const out = await translateWithClaude(texts, {claudeKey: "k", model: "claude-sonnet-5-5", targetLanguage: "ko"}, {fetchImpl: async () => seq.shift()});
+    assert.deepEqual(out.translations, ["치명타 피해 등급 +125%.", "이 버프는 10초 동안 지속돼요."]);
+    assert.equal(seq.length, 0);
+    // 짧은 이름·코드, 로마자 언어는 다시 묻지 않아요.
+    assert.equal(isUntranslatedProse("Secret World Legends", "ko"), false);
+    assert.equal(isUntranslatedProse("11f61a8461c7861ae861b4c61cd86205c111741130311", "ko"), false);
+    assert.equal(isUntranslatedProse("this is a normal english sentence", "en"), false);
 });

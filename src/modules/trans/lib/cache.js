@@ -68,8 +68,10 @@ function defaultStorage() {
   return globalThis.chrome?.storage?.local || null;
 }
 
+// 1.2.218까지의 Claude 번역에는 한 줄씩 밀린 결과가 저장돼 있을 수 있어서, 이름표를 바꿔 다시 쓰지 않아요.
 export async function makeCacheKey(model, targetLanguage, text) {
-  const bytes = new TextEncoder().encode(`${model}\u0000${targetLanguage}\u0000${text}`);
+  const revision = String(model).startsWith('claude-') ? '#2' : '';
+  const bytes = new TextEncoder().encode(`${model}${revision}\u0000${targetLanguage}\u0000${text}`);
   const digest = await crypto.subtle.digest('SHA-256', bytes);
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 }

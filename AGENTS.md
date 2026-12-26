@@ -72,6 +72,7 @@ BongExtend는 치지직, Gemini 번역, 디시인사이드(green1052/DCRefresher
 
 ## 번역 Claude 엔진 (1.2.215)
 - `trans.settings.provider`는 `gemini`·`claude`·`deepl`. Claude는 `src/modules/trans/lib/claude.js`(Messages API 직접 fetch, `anthropic-version: 2026-10-21`, 브라우저 헤더, `output_config.effort: low` + JSON 스키마, Opus·Sonnet 5.5만 서버 `fallbacks: "default"`). 키 `claudeKey`, 모델 `claudeModelChoice`(`claude-opus-5-5` 기본·`claude-sonnet-5-5`·`claude-haiku-5-5`·`custom`)+`claudeCustomModel`. 권한은 DeepL처럼 저장할 때 optional `https://api.anthropic.com/*`만 요청해요. `temperature`는 보내지 않아요(2026-10-21 판에서 400). 기본 단축키는 Alt+Q.
+- 페이지 전체 번역(1.3.219): 화면 근처를 먼저 보내고, 나머지는 `takePageBatch`가 위에서부터 동시에 2묶음까지 보내요(맨 위 프레임만, `PAGE_MAX_CHARS` 10만 글자까지, 숨은 글 제외). Claude에는 번호 붙인 객체로 보내고 받아요. 배열로 보내면 긴 글에서 번역이 한 줄씩 밀렸어요. Claude 캐시 키에는 `#2`가 붙어요.
 
 ## 번역 속도·효과·단축키 (1.2.177)
 - 번역 묶음(최대 24줄·4000자)을 `content.js` `flush`가 한 번에 `MAX_INFLIGHT`(3)개까지 동시에 보내요(`runBatch(batch, before)`: 보내기는 동시에, 결과 붙이기는 보낸 순서대로). 예전에는 하나씩 차례로 기다려서 큰 페이지가 아주 느렸어요(가짜 0.6초 응답 300줄: 7.8 → 3.0초). 배경 `translator.js`는 같은 문장을 한 번만 보내요(inflight). 한 묶음이 실패하면 새 묶음은 멈추고 이미 보낸 묶음은 붙여요(오류 표시는 유지).

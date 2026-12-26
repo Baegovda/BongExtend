@@ -71,6 +71,10 @@
   const SKIPPABLE_CODES = new Set(['BAD_RESPONSE', 'INCOMPLETE_TRANSLATION']);
   const FIRST_BATCHES = 5;
   const MAX_CHARS = 4000;
+  // 화면 근처가 끝나면 나머지 페이지도 위에서부터 번역해요. 끝없이 긴 페이지에서 요금이 커지지 않게 글자 수를 제한하고,
+  // 넘으면 예전처럼 화면에 가까워질 때 번역해요.
+  const PAGE_MAX_CHARS = 100000;
+  const PAGE_INFLIGHT = 2;
   const SKIP_TAGS = new Set([
     'SCRIPT', 'STYLE', 'NOSCRIPT', 'CODE', 'PRE', 'TEXTAREA', 'INPUT', 'SELECT',
     'OPTION', 'OPTGROUP', 'KBD', 'SAMP', 'TEMPLATE', 'SVG', 'MATH', 'CANVAS',
@@ -385,6 +389,11 @@
     let revealAnimation = options.revealAnimation !== false;
     const maxInflight = Math.max(1, Math.min(6, Number(options.maxInflight) || MAX_INFLIGHT));
     let quickBatches = 0;
+    const wholePage = options.wholePage === true;
+    let pageChars = 0;
+    let pageDirty = false;
+    let pageCursor = null;
+    let wakeFlush = null;
     // 형식 오류로 건너뛴 묶음이 연달아 3번 넘으면 진짜 고장으로 보고 멈춰서 알려요.
     let skipStreak = 0;
     let targetLanguage = typeof options.targetLanguage === 'string' && options.targetLanguage ? options.targetLanguage : 'ko';
@@ -1700,8 +1709,12 @@
       if (visibility.get(parent) === true || isNearViewport(parent)) {
         visibility.set(parent, true);
         enqueue(node);
-      } else if (intersectionObserver) {
-        intersectionObserver.observe(parent);
+      } else {
+        if (intersectionObserver) intersectionObserver.observe(parent);
+        if (wholePage) {
+          pageDirty = true;
+          scheduleFlush();
+        }
       }
     }
 
@@ -1892,6 +1905,41 @@
       }, 150);
     }
 
+    function isRendered(element) {
+      if (typeof element.getBoundingClientRect !== 'function') return false;
+      const rect = element.getBoundingClientRect();
+      return Boolean(rect && (rect.width || rect.height));
+    }
+
+    // 아직 화면에서 먼 글을 페이지 순서대로 한 묶음 꺼내요. 숨어 있는 메뉴 등은 보일 때 번역해요.
+    function takePageBatch() {
+      const batch = [];
+      let chars = 0;
+      while (wholePage && pageChars < PAGE_MAX_CHARS && batch.length < MAX_ITEMS && chars < MAX_CHARS) {
+        if (!pageCursor) {
+          if (!pageDirty) break;
+          pageDirty = false;
+          pageCursor = pendingByElement.entries();
+        }
+        const next = pageCursor.next();
+        if (next.done) {
+          pageCursor = null;
+          continue;
+        }
+        const [element, bucket] = next.value;
+        const nodes = [...bucket].filter((node) => meta.has(node) && !done.has(node) && !queued.has(node) && connected(node));
+        if (!nodes.length || !isRendered(element)) continue;
+        for (const node of nodes) {
+          const info = meta.get(node);
+          queued.add(node);
+          batch.push({ node, core: info.core, original: info.original });
+          chars += info.core.length;
+        }
+      }
+      pageChars += chars;
+      return batch;
+    }
+
     function takeBatch() {
       if (prioritizeCursor) sortQueue();
       const batch = [];
@@ -1920,6 +1968,7 @@
       if (!started || !enabled || pausedForError) return;
       if (pumping) {
         rerun = true;
+        if (wakeFlush && queue.length) wakeFlush();
         return;
       }
       if (scheduled) return;
@@ -1929,7 +1978,7 @@
 
     // 한 묶음(최대 24줄)을 보내고 결과를 붙여요. 실패하면 묶음을 대기열 앞으로 돌려놓고 false.
     // 보내기는 동시에, 결과 붙이기는 보낸 순서대로(before: 앞 묶음이 다 붙을 때까지 기다려요). 위에서부터 차례로 바뀌어요.
-    async function runBatch(batch, before) {
+    async function runBatch(batch, before, background = false) {
       let response, sendError = null;
       try {
         response = await sendBatch(batch.map((item) => item.core));
@@ -1991,6 +2040,9 @@
         const showTranslation = enabled && !showOriginal;
         if (!showTranslation) {
           clearPending(parent, false);
+        } else if (background && !isNearViewport(parent)) {
+          // 화면 밖 글은 효과 없이 조용히 바꿔요.
+          writeNode(item.node, translated);
         } else if (motionReduced()) {
           writeNode(item.node, translated);
           clearPending(parent, 'fade');
@@ -2020,7 +2072,7 @@
         // 번역 묶음을 한 번에 MAX_INFLIGHT 개까지 동시에 보내요. 예전에는 하나씩 차례로 기다려서 큰 페이지가 아주 느렸어요.
         const running = new Set();
         let order = Promise.resolve();
-        while (started && enabled && !pausedForError && (queue.length || running.size)) {
+        while (started && enabled && !pausedForError && (queue.length || running.size || pageDirty || pageCursor)) {
           while (queue.length && running.size < (quickBatches > 0 ? Math.max(maxInflight, FIRST_BATCHES) : maxInflight) && started && enabled && !pausedForError) {
             if (nowMs() - sliceStart > 8) {
               await new Promise(resolve => setTimer(resolve, 0));
@@ -2034,8 +2086,17 @@
             order = task;
             running.add(task);
           }
+          // 화면 근처 글을 다 보냈으면 남는 자리로 페이지 나머지를 번역해요. 한 자리는 스크롤한 화면을 위해 비워 둬요.
+          while (!queue.length && running.size < Math.min(PAGE_INFLIGHT, maxInflight) && started && enabled && !pausedForError) {
+            const batch = takePageBatch();
+            if (!batch.length) break;
+            const task = runBatch(batch, null, true).catch(() => false).finally(() => running.delete(task));
+            running.add(task);
+          }
           if (!running.size) break;
-          await Promise.race(running);
+          // 기다리는 동안 스크롤로 새 글이 들어오면 바로 깨어나 먼저 보내요.
+          await Promise.race([...running, new Promise((resolve) => { wakeFlush = resolve; })]);
+          wakeFlush = null;
         }
         if (running.size) await Promise.allSettled([...running]);
       } finally {
@@ -2090,7 +2151,10 @@
           return getStatus();
         }
         const wasOff = !enabled || showOriginal;
-        if (wasOff) quickBatches = FIRST_BATCHES;
+        if (wasOff) {
+          quickBatches = FIRST_BATCHES;
+          pageChars = 0;
+        }
         enabled = true;
         showOriginal = false;
         pausedForError = false;
@@ -2239,7 +2303,10 @@
     }
 
     let progressPort = null;
+    let mainFrame = false;
+    try { mainFrame = window.top === window; } catch { mainFrame = false; }
     const session = createSession({
+      wholePage: mainFrame,
       root: document.documentElement,
       walkRoot: document.body || document.documentElement,
       sendBatch(texts) {

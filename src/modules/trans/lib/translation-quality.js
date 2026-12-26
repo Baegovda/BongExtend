@@ -13,6 +13,21 @@ export function isIncompleteTranslation(source, result, language) {
   return RELAY_PROSE.some(phrase => phrase.test(input) && phrase.test(output));
 }
 
+// 목표 언어 글자가 하나도 없이 로마자 단어만 5개 이상이면 번역되지 않은 문장이에요. 이름·코드 같은 짧은 글은 제외돼요.
+const TARGET_SCRIPT = {
+  ko: /\p{Script=Hangul}/u,
+  ja: /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u,
+  zh: /\p{Script=Han}/u,
+  ru: /\p{Script=Cyrillic}/u,
+  th: /\p{Script=Thai}/u,
+};
+export function isUntranslatedProse(result, language) {
+  const script = TARGET_SCRIPT[String(language || '').toLowerCase().split('-')[0]];
+  if (!script || typeof result !== 'string' || script.test(result)) return false;
+  const words = result.replace(/https?:\/\/\S+|\S+@\S+/g, ' ').match(/(?<![\p{L}\d])\p{Script=Latin}*\p{Ll}\p{Script=Latin}*(?![\p{L}\d])/gu) || [];
+  return words.length >= 5;
+}
+
 export function incompleteTranslationError() {
   const error = new Error('메일 미리보기의 영어 안내가 번역되지 않았어요. 잠시 후 다시 번역해 주세요.');
   error.code = 'INCOMPLETE_TRANSLATION';

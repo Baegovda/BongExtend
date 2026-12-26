@@ -1874,6 +1874,30 @@ test('a batch with a malformed result is left in the original and the rest keeps
   assert.equal(translated, 54, 'only the six lines of the bad batch stay original');
 });
 
+test('the rest of the page is translated without scrolling, near text first, hidden text left alone', async () => {
+  for (const wholePage of [true, false]) {
+    const api = loadContent();
+    const root = element('div', {}, []);
+    for (let i = 0; i < 100; i += 1) root.append(element('p', {}, [`官方旗舰店 新款商品 ${i}`]));
+    const place = (node, i) => { node.getBoundingClientRect = () => i === 99 ? { width: 0, height: 0, top: 0, bottom: 0, left: 0, right: 0 } : { width: 100, height: 20, top: i * 100, bottom: i * 100 + 20, left: 0, right: 100 }; };
+    root.childNodes.forEach(place);
+    const order = [];
+    const session = api.createSession({
+      root, walkRoot: root, enableBanner: false, prefersReducedMotion: true, wholePage,
+      isNearViewport: (node) => root.childNodes.indexOf(node) < 10,
+      IntersectionObserver: class { observe() {} unobserve() {} disconnect() {} },
+      MutationObserver: class { observe() {} disconnect() {} },
+      sendBatch: async (texts) => { order.push(...texts); return { ok: true, translations: texts.map(() => '번역됨') }; },
+    });
+    session.start();
+    await session.whenIdle();
+    const translated = root.childNodes.filter((p) => p.childNodes[0].nodeValue === '번역됨').length;
+    assert.equal(translated, wholePage ? 99 : 10);
+    assert.deepEqual(order.slice(0, 10).map((t) => Number(t.split(' ').pop())), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    assert.equal(new Set(order).size, order.length, 'nothing is sent twice');
+  }
+});
+
 test('a sentence that comes back (rotating banner) is swapped without a second prism', async () => {
   const h = prismHarness();
   h.session.start(); await h.session.whenIdle(); h.advance(0);
