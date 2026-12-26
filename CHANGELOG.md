@@ -5,6 +5,9 @@ BongExtend 변경 이력. GitHub **[Releases](https://github.com/Baegovda/BongEx
 
 ---
 
+## [1.4.220]
+- **Claude 번역 기본 모델을 Sonnet 5.6으로 바꿈**: 전에는 Opus 5.5였어요. 값이 절반이에요. 이미 저장해 둔 모델은 그대로예요.
+
 ## [1.4.219]
 - **번역 모델에 Claude Opus 5.6과 Sonnet 5.6 추가**: 번역 설정의 Claude 모델 목록에서 고를 수 있어요. 값은 5.5와 같아요. 이미 골라 둔 모델과 기본값(Opus 5.5)은 그대로예요.
 

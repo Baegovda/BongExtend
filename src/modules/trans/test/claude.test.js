@@ -11,10 +11,12 @@ test("claude provider and model choice are stored and resolved", () => {
     const s = normalizeSettings({provider: "claude", claudeKey: " sk-ant-x "});
     assert.equal(s.provider, "claude");
     assert.equal(s.claudeKey, "sk-ant-x");
-    assert.equal(resolveModel(s), "claude-opus-5-5");
+    assert.equal(resolveModel(s), "claude-sonnet-5-6");
+    // 이미 골라 둔 모델은 기본값이 바뀌어도 그대로예요.
+    assert.equal(resolveModel(normalizeSettings({provider: "claude", claudeModelChoice: "claude-opus-5-5"})), "claude-opus-5-5");
     assert.equal(resolveModel(normalizeSettings({provider: "claude", claudeModelChoice: "claude-haiku-5-5"})), "claude-haiku-5-5");
     assert.equal(resolveModel(normalizeSettings({provider: "claude", claudeModelChoice: "custom", claudeCustomModel: "claude-sonnet-5"})), "claude-sonnet-5");
-    assert.equal(normalizeSettings({provider: "claude", claudeModelChoice: "nope"}).claudeModelChoice, "claude-opus-5-5");
+    assert.equal(normalizeSettings({provider: "claude", claudeModelChoice: "nope"}).claudeModelChoice, "claude-sonnet-5-6");
     assert.throws(() => resolveModel(normalizeSettings({provider: "claude", claudeModelChoice: "custom"})));
 });
 
