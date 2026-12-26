@@ -1852,6 +1852,28 @@ test('a failed batch stops new batches but keeps the ones already sent', async (
   assert.equal(translated, 24, 'the four small batches already sent are applied');
 });
 
+test('a batch with a malformed result is left in the original and the rest keeps translating', async () => {
+  const api = loadContent();
+  const root = element('div', {}, []);
+  for (let i = 0; i < 60; i += 1) root.append(element('p', {}, [`官方旗舰店 新款商品 ${i}`]));
+  let calls = 0;
+  const session = api.createSession({
+    root, walkRoot: root, enableBanner: false, prefersReducedMotion: true,
+    IntersectionObserver: class { observe() {} unobserve() {} disconnect() {} },
+    MutationObserver: class { observe() {} disconnect() {} },
+    sendBatch: async (texts) => {
+      calls += 1;
+      if (calls === 2) return { ok: false, code: 'BAD_RESPONSE', message: '형식 오류' };
+      return { ok: true, translations: texts.map(() => '번역됨') };
+    },
+  });
+  session.start();
+  await session.whenIdle();
+  assert.equal(session.getStatus().error, null);
+  const translated = root.childNodes.filter((p) => p.childNodes[0].nodeValue === '번역됨').length;
+  assert.equal(translated, 54, 'only the six lines of the bad batch stay original');
+});
+
 test('a sentence that comes back (rotating banner) is swapped without a second prism', async () => {
   const h = prismHarness();
   h.session.start(); await h.session.whenIdle(); h.advance(0);

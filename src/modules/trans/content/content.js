@@ -68,6 +68,7 @@
   const MAX_ITEMS = 24;
   // 번역을 켠 직후 첫 몇 묶음은 작게(6줄) 나눠 한꺼번에 보내요. AI가 짧은 답을 빨리 끝내서 첫 화면이 바로 바뀌어요.
   const FIRST_ITEMS = 6;
+  const SKIPPABLE_CODES = new Set(['BAD_RESPONSE', 'INCOMPLETE_TRANSLATION']);
   const FIRST_BATCHES = 5;
   const MAX_CHARS = 4000;
   const SKIP_TAGS = new Set([
@@ -384,6 +385,8 @@
     let revealAnimation = options.revealAnimation !== false;
     const maxInflight = Math.max(1, Math.min(6, Number(options.maxInflight) || MAX_INFLIGHT));
     let quickBatches = 0;
+    // 형식 오류로 건너뛴 묶음이 연달아 3번 넘으면 진짜 고장으로 보고 멈춰서 알려요.
+    let skipStreak = 0;
     let targetLanguage = typeof options.targetLanguage === 'string' && options.targetLanguage ? options.targetLanguage : 'ko';
 
     const queue = [];
@@ -1940,12 +1943,26 @@
         fail(sendError?.message || '확장 프로그램과 연결이 끊겼어요. 페이지를 새로고침한 뒤 다시 시도해 주세요.');
         return false;
       }
+      // 이 묶음만 결과가 잘못 왔으면(형식 오류·덜 된 번역) 그 줄들은 원문 그대로 두고 나머지 번역은 계속해요.
+      // 예전에는 묶음 하나 때문에 긴 페이지 번역 전체가 멈췄어요.
+      if (response && !response.ok && SKIPPABLE_CODES.has(response.code) && skipStreak < 3) {
+        skipStreak += 1;
+        for (const item of batch) {
+          queued.delete(item.node);
+          done.add(item.node);
+          clearPending(item.node && item.node.parentElement, false);
+        }
+        try { console.warn('[BongExtend] 번역하지 못한 줄을 원문으로 두었어요:', batch.length, response.code); } catch { /* 무시 */ }
+        notify();
+        return true;
+      }
       if (!response?.ok || !Array.isArray(response.translations) || response.translations.length !== batch.length) {
         clearBatchMarks(batch);
         queue.unshift(...batch);
         fail(response?.message || '번역 결과를 해석하지 못했어요.');
         return false;
       }
+      skipStreak = 0;
       if (response.model) model = response.model;
       batch.forEach((item, index) => {
         queued.delete(item.node);

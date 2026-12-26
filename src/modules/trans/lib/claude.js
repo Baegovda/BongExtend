@@ -12,12 +12,12 @@ const FALLBACK_BETA = 'server-side-fallback-2026-07-01';
 // 거절(refusal) 때 같은 요청을 다른 모델로 다시 돌려 주는 서버 기능은 이 두 모델에서만 써요.
 const SERVER_FALLBACK_MODELS = new Set(['claude-opus-5-5', 'claude-sonnet-5-5']);
 
-const RESULT_SCHEMA = {
-  type: 'object',
-  properties: { translations: { type: 'array', items: { type: 'string' } } },
-  required: ['translations'],
-  additionalProperties: false,
-};
+// 줄마다 번호("0", "1", ...)를 열쇠로 하는 JSON 형식을 강제해요. 그러면 Claude가 줄을 합치거나 빠뜨려 개수가 틀릴 수 없어요.
+export function resultSchema(count) {
+  const properties = {};
+  for (let index = 0; index < count; index += 1) properties[String(index)] = { type: 'string' };
+  return { type: 'object', properties, required: Object.keys(properties), additionalProperties: false };
+}
 
 export const CLAUDE_MESSAGES = {
   NO_API_KEY: 'Claude API 키가 없어요. 번역 설정에서 키를 넣어 주세요.',
@@ -82,15 +82,20 @@ function headers(key, model) {
   return out;
 }
 
-export function claudeRequestBody(texts, model, targetLanguage) {
+export function claudeRequestBody(texts, model, targetLanguage, plain = false) {
   const body = {
     model,
     max_tokens: 16000,
     // 번역은 짧고 단순한 일이라 생각을 가장 적게(effort low) 해요. 결과는 JSON 형식으로 받아요.
-    output_config: { effort: 'low', format: { type: 'json_schema', schema: RESULT_SCHEMA } },
-    messages: [{ role: 'user', content: buildPrompt(texts, languageLabel(targetLanguage)) }],
+    output_config: { effort: 'low', format: { type: 'json_schema', schema: resultSchema(texts.length) } },
+    messages: [{ role: 'user', content: `${buildPrompt(texts, languageLabel(targetLanguage))}\nInstead of an array, return a JSON object whose keys are the input indexes "0" to "${texts.length - 1}", each mapped to the translation of that string.` }],
   };
   // 생각 단계를 끌 수 있는 모델은 꺼서 첫 글자가 더 빨리 나오게 해요(Opus 5.5는 끌 수 없어 effort low만 써요).
+  // 서버가 번호 형식을 거부하면(400 schema) 형식 강제 없이 배열로 받는 예전 방식으로 한 번 더 보내요.
+  if (plain) {
+    delete body.output_config.format;
+    body.messages = [{ role: 'user', content: buildPrompt(texts, languageLabel(targetLanguage)) }];
+  }
   if (model === 'claude-haiku-5-5') body.thinking = { type: 'disabled' };
   else if (model === 'claude-sonnet-5-5') body.thinking = { type: 'between_tools' };
   if (SERVER_FALLBACK_MODELS.has(model)) body.fallbacks = 'default';
@@ -110,6 +115,19 @@ function responseText(payload) {
   return text;
 }
 
+function indexedTranslations(text, count) {
+  let data;
+  try { data = JSON.parse(text); } catch { return null; }
+  if (!data || typeof data !== 'object' || Array.isArray(data) || Array.isArray(data.translations)) return null;
+  const out = [];
+  for (let index = 0; index < count; index += 1) {
+    const value = data[String(index)];
+    if (typeof value !== 'string') return null;
+    out.push(value);
+  }
+  return out;
+}
+
 async function request(url, init, deps) {
   const fetchImpl = deps.fetchImpl || fetch;
   const controller = new AbortController();
@@ -123,18 +141,22 @@ async function request(url, init, deps) {
   }
 }
 
-async function postOnce(texts, key, model, targetLanguage, deps) {
+async function postOnce(texts, key, model, targetLanguage, deps, plain = false) {
   const response = await request(MESSAGES_URL, {
     method: 'POST',
     headers: headers(key, model),
-    body: JSON.stringify(claudeRequestBody(texts, model, targetLanguage)),
+    body: JSON.stringify(claudeRequestBody(texts, model, targetLanguage, plain)),
   }, deps);
-  if (!response.ok) throw classifyClaudeError(response.status, await readBody(response), retryAfterMs(response));
+  if (!response.ok) {
+    const body = await readBody(response);
+    if (!plain && response.status === 400 && /schema/i.test(body?.error?.message || '')) return postOnce(texts, key, model, targetLanguage, deps, true);
+    throw classifyClaudeError(response.status, body, retryAfterMs(response));
+  }
   const payload = await readBody(response);
   const text = responseText(payload);
   let parsed;
   try {
-    parsed = parseTranslations(text, texts.length);
+    parsed = indexedTranslations(text, texts.length) || parseTranslations(text, texts.length);
   } catch {
     throw new GeminiError('BAD_RESPONSE', CLAUDE_MESSAGES.BAD_RESPONSE);
   }
@@ -158,11 +180,11 @@ export async function translateWithClaude(texts, settings, deps = {}) {
       return await postOnce(texts, key, model, settings.targetLanguage, deps);
     } catch (error) {
       if (!canRetry(error) || attempt >= retries) {
-        // 결과가 잘못 온 큰 묶음은 반으로 나눠 한 번 더 해 봐요.
-        if (error?.code === 'BAD_RESPONSE' && texts.length > 1 && !deps.split && !error.refused) {
+        // 결과가 잘못 온 묶음은 반씩 나눠 다시 해 봐요(한 줄이 될 때까지).
+        if (error?.code === 'BAD_RESPONSE' && texts.length > 1 && !error.refused) {
           const mid = Math.ceil(texts.length / 2);
-          const left = await translateWithClaude(texts.slice(0, mid), settings, { ...deps, split: true });
-          const right = await translateWithClaude(texts.slice(mid), settings, { ...deps, split: true });
+          const left = await translateWithClaude(texts.slice(0, mid), settings, deps);
+          const right = await translateWithClaude(texts.slice(mid), settings, deps);
           return { translations: left.translations.concat(right.translations), model: left.model };
         }
         throw error;

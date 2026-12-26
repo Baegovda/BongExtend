@@ -67,3 +67,25 @@ test("key check lists models then probes the chosen one", async () => {
     const bad = await checkClaudeKey("k", "claude-opus-5-5", {fetchImpl: async () => reply(401, {error: {type: "authentication_error"}})});
     assert.equal(bad.code, "INVALID_KEY");
 });
+
+test("the numbered schema fixes the line count and nested bad batches keep splitting", async () => {
+    const body = claudeRequestBody(["a", "b", "c"], "claude-haiku-5-5", "ko");
+    assert.deepEqual(body.output_config.format.schema.required, ["0", "1", "2"]);
+    assert.equal(body.output_config.format.schema.additionalProperties, false);
+    assert.match(body.messages[0].content, /"0" to "2"/);
+    const ok = await translateWithClaude(["a", "b"], {claudeKey: "k", model: "claude-haiku-5-5"}, {fetchImpl: async () => textReply('{"0":"가","1":"나"}')});
+    assert.deepEqual(ok.translations, ["가", "나"]);
+    // 4줄 → 2+2 → 첫 2줄이 또 틀리면 1+1까지 나눠요.
+    const answers = [textReply('{"translations":["x"]}'), textReply('{"translations":["y"]}'), textReply('{"0":"A"}'), textReply('{"0":"B"}'), textReply('{"0":"C","1":"D"}')];
+    const out = await translateWithClaude(["a", "b", "c", "d"], {claudeKey: "k", model: "claude-haiku-5-5"}, {fetchImpl: async () => answers.shift()});
+    assert.deepEqual(out.translations, ["A", "B", "C", "D"]);
+});
+
+test("a schema the server rejects falls back to the plain array request", async () => {
+    const bodies = [];
+    const seq = [reply(400, {error: {type: "invalid_request_error", message: "Schema is too complex for compilation."}}), textReply('["가","나"]')];
+    const out = await translateWithClaude(["a", "b"], {claudeKey: "k", model: "claude-haiku-5-5"}, {fetchImpl: async (url, init) => { bodies.push(JSON.parse(init.body)); return seq.shift(); }});
+    assert.deepEqual(out.translations, ["가", "나"]);
+    assert.ok(bodies[0].output_config.format);
+    assert.equal(bodies[1].output_config.format, undefined);
+});
