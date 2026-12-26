@@ -421,6 +421,11 @@
     let idle = Promise.resolve();
     let bannerHost = null;
     let bannerMessage = null;
+    let bannerBox = null;
+    let progressPill = null;
+    let progressLabel = null;
+    let progressTimer = null;
+    let nearRunning = 0;
     let dismissedError = '';
     let scrollTimer = null;
     const rectCache = new WeakMap();
@@ -510,6 +515,18 @@
         '.msg { white-space: pre-wrap; }',
         'button { all: initial; font: 12px/1 system-ui, sans-serif; cursor: pointer; flex-shrink: 0; white-space: nowrap;',
         'color: #7f1d1d; padding: 2px; }',
+        // 번역을 켠 순간 위쪽 가운데에 뜨고, 화면 글이 다 되면 오른쪽 아래로 작게 비켜요. 클릭은 막지 않아요.
+        '.pill { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; align-items: center;',
+        'font: 600 15px/1.3 system-ui, sans-serif; color: #fff; background: rgba(20,22,34,.94); border-radius: 999px; padding: 11px 18px;',
+        'box-shadow: 0 6px 24px rgba(0,0,0,.35), 0 0 0 1px rgba(255,255,255,.16); pointer-events: none; white-space: nowrap;',
+        'animation: pill-in .18s cubic-bezier(.2,1.5,.4,1); }',
+        '.pill.corner { top: auto; left: auto; right: 16px; bottom: 16px; transform: none; font-size: 12px; padding: 7px 12px; gap: 7px; animation: none; }',
+        '.ring { box-sizing: border-box; width: 18px; height: 18px; border-radius: 50%; border: 3px solid rgba(255,255,255,.22); border-top-color: #5ef2ff; border-right-color: #b580ff; animation: pill-spin .7s linear infinite; }',
+        '.corner .ring { width: 13px; height: 13px; border-width: 2px; }',
+        '.pill.done .ring { animation: none; border-color: #28f5ad; background: #28f5ad; }',
+        '@keyframes pill-in { from { opacity: .4; scale: .85; } to { opacity: 1; scale: 1; } }',
+        '@keyframes pill-spin { to { rotate: 360deg; } }',
+        '@media (prefers-reduced-motion: reduce) { .pill, .ring { animation: none; } }',
       ].join('');
       const box = document.createElement('div');
       box.className = 'toast';
@@ -521,28 +538,95 @@
       button.textContent = '닫기';
       button.addEventListener('click', () => {
         dismissedError = message.textContent || dismissedError;
-        host.hidden = true;
-        host.style.display = 'none';
+        box.style.display = 'none';
+        syncHost();
       });
+      box.style.display = 'none';
+      const pill = document.createElement('div');
+      pill.className = 'pill';
+      pill.setAttribute('role', 'status');
+      pill.style.display = 'none';
+      const ring = document.createElement('div');
+      ring.className = 'ring';
+      const label = document.createElement('div');
+      pill.append(ring, label);
       box.append(message, button);
-      shadow.append(style, box);
+      shadow.append(style, box, pill);
       (document.documentElement || document.body).appendChild(host);
       bannerHost = host;
       bannerMessage = message;
+      bannerBox = box;
+      progressPill = pill;
+      progressLabel = label;
+    }
+
+    function syncHost() {
+      if (!bannerHost) return;
+      const visible = bannerBox.style.display !== 'none' || progressPill.style.display !== 'none';
+      bannerHost.hidden = !visible;
+      bannerHost.style.display = visible ? '' : 'none';
+    }
+
+    function paintProgress(text, className) {
+      ensureBanner();
+      if (!progressPill) return;
+      if (progressLabel.textContent !== text) progressLabel.textContent = text;
+      if (progressPill.className !== className) progressPill.className = className;
+      progressPill.style.display = '';
+      syncHost();
+    }
+
+    function hideProgress() {
+      if (progressTimer != null) clearTimer(progressTimer);
+      progressTimer = null;
+      if (!progressPill) return;
+      progressPill.style.display = 'none';
+      syncHost();
+    }
+
+    // 번역을 켠 순간 바로 "번역하는 중"을 띄우고 끝날 때까지 지금 하는 일을 보여줘요.
+    // 끝난 뒤 스크롤로 새 글이 번역될 때는 다시 띄우지 않아요. 다음에 번역을 켤 때 다시 떠요.
+    function beginProgress() {
+      if (!enableBanner || options.showProgress !== true) return;
+      if (progressTimer != null) clearTimer(progressTimer);
+      let quiet = 0;
+      paintProgress('번역하는 중…', 'pill');
+      const tick = () => {
+        progressTimer = null;
+        if (!enabled || showOriginal || pausedForError) {
+          hideProgress();
+          return;
+        }
+        if (scheduled || getStatus().busy) {
+          quiet = 0;
+          const near = scheduled || queue.length || nearRunning || revealWait.length || activeJobs.size;
+          if (!near) paintProgress('화면은 다 됐어요 · 나머지 번역하는 중…', 'pill corner');
+        } else {
+          quiet += 1;
+          if (quiet >= 2) {
+            const corner = progressPill?.className.includes('corner') ? ' corner' : '';
+            paintProgress(records.size ? '번역 완료' : '번역할 글이 없어요', `pill done${corner}`);
+            progressTimer = setTimer(hideProgress, 1500);
+            return;
+          }
+        }
+        progressTimer = setTimer(tick, 300);
+      };
+      progressTimer = setTimer(tick, 500);
     }
 
     function renderBanner(status) {
       if (!enableBanner) return;
       const text = status.error || '';
       if (!text || text === dismissedError) {
-        if (bannerHost) { bannerHost.hidden = true; bannerHost.style.display = 'none'; }
+        if (bannerHost) { bannerBox.style.display = 'none'; syncHost(); }
         return;
       }
       ensureBanner();
       if (!bannerHost) return;
       bannerMessage.textContent = text;
-      bannerHost.hidden = false;
-      bannerHost.style.display = '';
+      bannerBox.style.display = '';
+      syncHost();
     }
 
     function ensureMotionStyle() {
@@ -2082,7 +2166,8 @@
             const batch = takeBatch();
             if (!batch.length) break;
             for (const item of batch) markPending(item.node && item.node.parentElement, item.node);
-            const task = runBatch(batch, order).catch(() => false).finally(() => running.delete(task));
+            nearRunning += 1;
+            const task = runBatch(batch, order).catch(() => false).finally(() => { nearRunning -= 1; running.delete(task); });
             order = task;
             running.add(task);
           }
@@ -2122,6 +2207,7 @@
       model = null;
       showOriginal = false;
       dismissedError = '';
+      beginProgress();
       if (first && mutationObserver && root) {
         mutationObserver.observe(root, watchOptions);
         if (typeof options.onBindScroll === 'function') options.onBindScroll(onScroll);
@@ -2160,7 +2246,10 @@
         pausedForError = false;
         error = null;
         dismissedError = '';
-        if (wasOff) clearAllDecorations();
+        if (wasOff) {
+          beginProgress();
+          clearAllDecorations();
+        }
         applyRecords();
         applyTitleRecords();
         if (walkRoot) walk(walkRoot);
@@ -2171,6 +2260,7 @@
       }
       enabled = false;
       showOriginal = true;
+      hideProgress();
       clearAllDecorations();
       applyRecords();
       applyTitleRecords();
@@ -2307,6 +2397,7 @@
     try { mainFrame = window.top === window; } catch { mainFrame = false; }
     const session = createSession({
       wholePage: mainFrame,
+      showProgress: mainFrame,
       root: document.documentElement,
       walkRoot: document.body || document.documentElement,
       sendBatch(texts) {
