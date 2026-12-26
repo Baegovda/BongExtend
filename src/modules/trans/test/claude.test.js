@@ -28,6 +28,14 @@ test("request uses JSON output, low effort, and server fallback only where suppo
     assert.deepEqual(claudeRequestBody(["a"], "claude-haiku-5-5", "ko").thinking, {type: "disabled"});
     assert.deepEqual(claudeRequestBody(["a"], "claude-sonnet-5-5", "ko").thinking, {type: "between_tools"});
     assert.equal(opus.thinking, undefined);
+    // 5.6 모델은 생각 단계를 끌 수 없어서 thinking 값을 보내면 거부돼요.
+    for (const id of ["claude-opus-5-6", "claude-sonnet-5-6"]) {
+        const body = claudeRequestBody(["a"], id, "ko");
+        assert.equal(body.thinking, undefined);
+        assert.equal(body.output_config.effort, "low");
+        assert.equal(body.fallbacks, "default");
+        assert.equal(resolveModel(normalizeSettings({provider: "claude", claudeModelChoice: id})), id);
+    }
 });
 
 test("translates through the Messages API with browser headers", async () => {

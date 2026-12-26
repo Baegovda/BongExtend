@@ -10,8 +10,8 @@ const MESSAGES_URL = 'https://api.anthropic.com/v1/messages';
 const MODELS_URL = 'https://api.anthropic.com/v1/models';
 const API_VERSION = '2026-10-21';
 const FALLBACK_BETA = 'server-side-fallback-2026-07-01';
-// 거절(refusal) 때 같은 요청을 다른 모델로 다시 돌려 주는 서버 기능은 이 두 모델에서만 써요.
-const SERVER_FALLBACK_MODELS = new Set(['claude-opus-5-5', 'claude-sonnet-5-5']);
+// 거절(refusal) 때 같은 요청을 다른 모델로 다시 돌려 주는 서버 기능은 이 모델들에서만 써요.
+const SERVER_FALLBACK_MODELS = new Set(['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-opus-5-5', 'claude-sonnet-5-5']);
 
 // 줄마다 번호("0", "1", ...)를 열쇠로 하는 JSON 형식을 강제해요. 그러면 Claude가 줄을 합치거나 빠뜨려 개수가 틀릴 수 없어요.
 export function resultSchema(count) {
@@ -91,7 +91,7 @@ export function claudeRequestBody(texts, model, targetLanguage, plain = false) {
     output_config: { effort: 'low', format: { type: 'json_schema', schema: resultSchema(texts.length) } },
     messages: [{ role: 'user', content: buildPrompt(texts, languageLabel(targetLanguage), true) }],
   };
-  // 생각 단계를 끌 수 있는 모델은 꺼서 첫 글자가 더 빨리 나오게 해요(Opus 5.5는 끌 수 없어 effort low만 써요).
+  // 생각 단계를 끌 수 있는 모델은 꺼서 첫 글자가 더 빨리 나오게 해요(Opus 5.5·5.6과 Sonnet 5.6은 끌 수 없어 effort low만 써요. thinking을 보내면 400이 나요).
   // 서버가 번호 형식을 거부하면(400 schema) 형식 강제 없이 배열로 받는 예전 방식으로 한 번 더 보내요.
   if (plain) {
     delete body.output_config.format;

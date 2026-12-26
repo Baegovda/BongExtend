@@ -21,7 +21,9 @@ export const BUILTIN_MODELS = [
 // Claude(Anthropic) 번역 모델. 기본은 가장 똑똑한 Opus, 싸고 빠른 건 Haiku예요.
 export const DEFAULT_CLAUDE_MODEL = 'claude-opus-5-5';
 export const CLAUDE_MODELS = [
-  { id: 'claude-opus-5-5', label: 'Claude Opus 5.5', hint: '기본값. 가장 정확해요. 100만 토큰당 입력 $4 · 출력 $20' },
+  { id: 'claude-opus-5-6', label: 'Claude Opus 5.6', hint: '가장 새로운 Opus예요. 100만 토큰당 입력 $4 · 출력 $20' },
+  { id: 'claude-sonnet-5-6', label: 'Claude Sonnet 5.6', hint: '가장 새로운 Sonnet이에요. Opus의 절반 값이에요. 입력 $2 · 출력 $10' },
+  { id: 'claude-opus-5-5', label: 'Claude Opus 5.5', hint: '기본값. 정확해요. 100만 토큰당 입력 $4 · 출력 $20' },
   { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', hint: '빠르고 정확해요. 입력 $2 · 출력 $10' },
   { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', hint: '가장 싸고 빨라요. 입력 $0.10 · 출력 $0.50' },
 ];
