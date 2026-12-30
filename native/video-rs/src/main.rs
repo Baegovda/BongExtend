@@ -157,7 +157,7 @@ fn handle(message: &Value, base: &Path, out: &Path, home: &Path, state: &Arc<Sta
                 return Err("진행 중인 다운로드가 있어요.".to_string());
             }
             state.cancelled.store(false, Ordering::SeqCst);
-            let (message, base, out, state) = (message.clone(), base.to_path_buf(), out.to_path_buf(), state.clone());
+            let (message, base, out, state) = (message.clone(), base.to_path_buf(), output_for(message, out), state.clone());
             *worker = Some(std::thread::spawn(move || {
                 // 한 요청이 잘못돼도 프로그램 전체가 멈추지 않게 붙잡아요.
                 if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| download(message, base, out, state))).is_err() {

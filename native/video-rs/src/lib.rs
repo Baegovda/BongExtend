@@ -30,6 +30,14 @@ pub fn output_folder(home: &Path) -> PathBuf {
     home.join("Downloads").join("BongExtend")
 }
 
+/// 유튜브 화면의 버튼으로 받을 때(`folder: "downloads"`)는 다운로드 폴더에 바로 저장해요. 다른 값은 모두 원래 폴더예요.
+pub fn output_for(message: &Value, out: &Path) -> PathBuf {
+    match (message.get("folder").and_then(Value::as_str), out.parent()) {
+        (Some("downloads"), Some(parent)) => parent.to_path_buf(),
+        _ => out.to_path_buf(),
+    }
+}
+
 /// 문자 단위로 자르기(파이썬 str[:n] 과 같아요).
 pub fn cut(text: &str, n: usize) -> String {
     text.chars().take(n).collect()
@@ -471,6 +479,14 @@ mod tests {
         for ip in ["8.8.8.8", "1.1.1.1", "2606:4700:4700::1111"] {
             assert!(is_global(ip.parse().unwrap()), "{ip}");
         }
+    }
+
+    #[test]
+    fn youtube_button_saves_straight_into_downloads() {
+        let out = output_folder(Path::new("home"));
+        assert_eq!(output_for(&json!({"folder": "downloads"}), &out), Path::new("home").join("Downloads"));
+        assert_eq!(output_for(&json!({}), &out), out);
+        assert_eq!(output_for(&json!({"folder": "C:/Windows"}), &out), out);
     }
 
     #[test]

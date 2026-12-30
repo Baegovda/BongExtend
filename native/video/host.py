@@ -5,6 +5,8 @@ from urllib.parse import urlparse, parse_qs
 
 BASE = pathlib.Path(__file__).resolve().parent
 OUT = pathlib.Path.home() / 'Downloads' / 'BongExtend'
+# 유튜브 화면의 버튼으로 받을 때는 다운로드 폴더에 바로 저장해요.
+def output_for(message): return OUT.parent if message.get('folder') == 'downloads' else OUT
 LOCK = threading.Lock()
 process = None
 cancelled = threading.Event()
@@ -46,7 +48,7 @@ def command(message):
     args = [str(BASE/'yt-dlp.exe'), '--ignore-config', '--encoding', 'utf-8', '--no-playlist', '--no-overwrites', '--windows-filenames',
             '--socket-timeout','20','--retries','2','--fragment-retries','2','--ffmpeg-location', str(BASE), '--js-runtimes', cfg['runtime'], '--newline', '--progress',
             '--progress-template', 'download:BE_PROGRESS:%(progress._percent_str)s',
-            '--no-simulate', '--print', 'after_move:BE_FILE:%(filepath)s', '-P', str(OUT), '-o', '%(title).160B [%(id)s].%(ext)s']
+            '--no-simulate', '--print', 'after_move:BE_FILE:%(filepath)s', '-P', str(output_for(message)), '-o', '%(title).160B [%(id)s].%(ext)s']
     if quality == 'audio': args += ['-x','--audio-format','mp3']
     else: args += ['-f', f'bv*[height<=?{quality}]+ba/b[height<=?{quality}]', '--merge-output-format','mkv']
     return args + ['--',url]
@@ -56,7 +58,7 @@ def download(message):
     try:
         args = command(message)
         if cancelled.is_set(): raise ValueError('다운로드를 중단했어요.')
-        OUT.mkdir(parents=True, exist_ok=True)
+        output_for(message).mkdir(parents=True, exist_ok=True)
         process = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace', creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
         if cancelled.is_set(): stop_process()
         emit({'type':'started'}); error = []; filename = ''
